@@ -105,6 +105,9 @@ func (tt *testTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			time.Sleep(time.Millisecond)
 			trace.GotFirstResponseByte()
 		}
+		// Ensure non-zero elapsed time (e.g., for TOTAL_LATENCY on Windows where
+		// clock resolution is coarse and no per-stage callbacks are registered).
+		time.Sleep(time.Millisecond)
 	}
 
 	authHeader := req.Header.Get("Authorization")
