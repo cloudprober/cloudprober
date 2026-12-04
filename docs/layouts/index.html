@@ -1,51 +1,102 @@
 {{ define "main" }}
 
-<!-- Inter font (homepage only) -->
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<!-- Default first-time visitors to dark-slate observability theme while staying in sync with Doks #mode toggle -->
+<script>
+  (function () {
+    try {
+      if (localStorage.getItem('theme') === null) {
+        localStorage.setItem('theme', 'dark');
+        document.documentElement.setAttribute('data-dark-mode', '');
+      }
+    } catch (_) {
+      document.documentElement.setAttribute('data-dark-mode', '');
+    }
+  })();
+</script>
 
 <style>
-  /* ============================================================
-     Cloudprober homepage — built on the tailscale-style band layout.
-     Loaded only on the home page (via this layout).
-     Dark mode hooks into doks's [data-dark-mode] attribute on <html>.
-     ============================================================ */
+  /* ==========================================================================
+     Cloudprober Homepage — Isolated Technical Observability Theme
+     Scoped strictly to body.home so /docs pages remain completely untouched.
+     Hooks into Doks's [data-dark-mode] attribute on <html>.
+     ========================================================================== */
 
-  :root {
-    --bg: #ffffff;
-    --surface: #fafafa;
-    --text: #0f1419;
-    --text-muted: #5a6470;
-    --border: #e6e8ec;
-    --accent: #176bab;         /* cloudprober brand blue */
-    --accent-hover: #125a90;
-    --accent-ink: #ffffff;
-    --announce-bg: #e8f1f8;
-    --announce-text: #0e4d80;
-    --shadow: 0 1px 2px rgba(15, 20, 25, 0.04);
-    --shadow-hover: 0 4px 12px rgba(23, 107, 171, 0.18);
+  body.home {
+    /* Light mode tokens */
+    --cp-bg: #F8FAFC;
+    --cp-surface: #FFFFFF;
+    --cp-surface-2: #F1F5F9;
+    --cp-surface-hover: #E2E8F0;
+    --cp-border: #E2E8F0;
+    --cp-border-strong: #CBD5E1;
+    --cp-text: #0F172A;
+    --cp-text-muted: #475569;
+    --cp-text-subtle: #64748B;
+    --cp-accent: #009FB0;
+    --cp-accent-bright: #00BCCF;
+    --cp-accent-hover: #008696;
+    --cp-accent-ink: #FFFFFF;
+    --cp-accent-soft: rgba(0, 188, 207, 0.10);
+    --cp-accent-border: rgba(0, 188, 207, 0.35);
+
+    /* Telemetry status indicators (reserved strictly for status) */
+    --cp-ok: #10B981;
+    --cp-ok-soft: rgba(16, 185, 129, 0.12);
+    --cp-warn: #F59E0B;
+    --cp-warn-soft: rgba(245, 158, 11, 0.12);
+    --cp-err: #F43F5E;
+    --cp-err-soft: rgba(244, 63, 94, 0.12);
+
+    /* Code blocks always stay high-contrast dark slate */
+    --cp-code-bg: #0B1220;
+    --cp-code-header: #0F172A;
+    --cp-code-border: #1E293B;
+    --cp-code-text: #E2E8F0;
+
+    --cp-nav-bg: rgba(248, 250, 252, 0.88);
+    --cp-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.04);
+    --cp-grid-line: rgba(15, 23, 42, 0.04);
+
+    background: var(--cp-bg);
+    color: var(--cp-text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    line-height: 1.55;
+    overflow-x: hidden;
   }
 
-  [data-dark-mode] {
-    --bg: #0a0c10;
-    --surface: #11141a;
-    --text: #ececec;
-    --text-muted: #8b94a3;
-    --border: #1d222b;
-    --accent: #5fa6e0;
-    --accent-hover: #7ab7e8;
-    --accent-ink: #0a0c10;
-    --announce-bg: #0f2436;
-    --announce-text: #a8c7e0;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-hover: 0 4px 16px rgba(95, 166, 224, 0.25);
+  [data-dark-mode] body.home {
+    /* Dark-slate observability tokens (default) */
+    --cp-bg: #0B1220;
+    --cp-surface: #111C30;
+    --cp-surface-2: #0F172A;
+    --cp-surface-hover: #17253D;
+    --cp-border: #1E293B;
+    --cp-border-strong: #334155;
+    --cp-text: #F8FAFC;
+    --cp-text-muted: #94A3B8;
+    --cp-text-subtle: #64748B;
+    --cp-accent: #00BCCF;
+    --cp-accent-bright: #00BCCF;
+    --cp-accent-hover: #1CD4E7;
+    --cp-accent-ink: #07131E;
+    --cp-accent-soft: rgba(0, 188, 207, 0.11);
+    --cp-accent-border: rgba(0, 188, 207, 0.35);
+
+    --cp-code-bg: #070D18;
+    --cp-code-header: #0D1627;
+    --cp-code-border: #1E293B;
+    --cp-code-text: #E2E8F0;
+
+    --cp-nav-bg: rgba(11, 18, 32, 0.86);
+    --cp-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
+    --cp-grid-line: rgba(148, 163, 184, 0.05);
   }
 
-  /* ----- Keep doks navbar on home; hide doks footer (we render our own).
-         Neutralize the wrap container so bands can go edge-to-edge. ----- */
+  /* ----- Neutralize Doks outer wrapper & hide Doks footer on home ----- */
   body.home > footer.footer { display: none !important; }
-
   body.home > .wrap.container-xxl,
   body.home > .wrap.container-fluid {
     max-width: none !important;
@@ -55,862 +106,1038 @@
   }
   body.home > .wrap > .content { padding: 0 !important; }
 
-  /* ----- Body font / base reset on home ----- */
-  body.home {
-    background: var(--bg);
-    color: var(--text);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    line-height: 1.5;
+  /* ----- Harmonize Doks shared sticky navbar with homepage theme ----- */
+  body.home .doks-navbar {
+    background-color: var(--cp-nav-bg) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--cp-border) !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
-  body.home a { color: inherit; text-decoration: none; }
-  /* Bootstrap/doks emits `h1, .h1 { font-family: Jost, ... }` directly on
-     the element (specificity 0,0,1), which wins over our body.home
-     font-family by inheritance. Explicitly set Inter on home h1s. */
-  body.home h1, body.home .h1 {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  [data-dark-mode] body.home .doks-navbar {
+    background-color: var(--cp-nav-bg) !important;
+    border-bottom: 1px solid var(--cp-border) !important;
   }
-  /* Accent-color link classes need higher specificity than body.home a
-     (which is 0,1,2). Adding the body.home prefix bumps to 0,2,1. */
-  body.home a.cp-dd-link,
-  body.home .cp-closing-cta-link,
-  body.home .cp-testimonial-link,
-  body.home .cp-also-referenced a,
-  body.home .cp-footer-col a:hover { color: var(--accent); }
-  body.home .cp-footer-col a { color: var(--text); }
-
-  /* ===== Announcement bar (band 1) ===== */
-  .announce {
-    width: 100%;
-    background: var(--announce-bg);
-    color: var(--announce-text);
-    border-bottom: 1px solid var(--border);
-    font-size: 0.875rem;
+  body.home .doks-navbar .nav .nav-item {
+    text-transform: none;
+    font-size: 0.94rem;
     font-weight: 500;
   }
-  .announce-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 0.625rem 1.5rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 0.75rem;
+  body.home .doks-navbar .nav-link {
+    color: var(--cp-text-muted) !important;
+    transition: color 0.15s ease;
   }
-  .announce-badge {
-    display: inline-block;
-    padding: 2px 8px;
+  body.home .doks-navbar .nav-link:hover,
+  body.home .doks-navbar .nav-link:focus,
+  body.home .doks-navbar .nav-link.active {
+    color: var(--cp-text) !important;
+  }
+  body.home .doks-navbar .form-control.is-search {
+    background: var(--cp-surface) !important;
+    border: 1px solid var(--cp-border) !important;
+    color: var(--cp-text) !important;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    padding-right: 3.4rem;
+  }
+  body.home .doks-navbar .form-control.is-search::placeholder {
+    color: var(--cp-text-subtle) !important;
+  }
+  body.home .doks-navbar .form-control.is-search:focus {
+    border-color: var(--cp-accent) !important;
+    box-shadow: 0 0 0 2px var(--cp-accent-soft) !important;
+  }
+  body.home .doks-navbar .doks-search::after {
+    content: "⌘K" !important;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--cp-text-subtle) !important;
+    border: 1px solid var(--cp-border) !important;
+    background: var(--cp-surface-2);
+  }
+  [data-dark-mode] body.home .doks-navbar .dropdown-menu {
+    background: var(--cp-surface) !important;
+    border: 1px solid var(--cp-border) !important;
+  }
+  [data-dark-mode] body.home .doks-navbar .dropdown-item {
+    color: var(--cp-text-muted) !important;
+  }
+  [data-dark-mode] body.home .doks-navbar .dropdown-item:hover {
+    background: var(--cp-surface-hover) !important;
+    color: var(--cp-text) !important;
+  }
+  [data-dark-mode] body.home .offcanvas {
+    background-color: var(--cp-bg) !important;
+  }
+  body.home #mode {
+    color: var(--cp-text-muted) !important;
+  }
+  body.home #mode:hover {
+    color: var(--cp-accent) !important;
+  }
+
+  /* ----- Typography resets on home ----- */
+  body.home h1, body.home h2, body.home h3, body.home h4,
+  body.home .h1, body.home .h2 {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.03em;
+    color: var(--cp-text);
+  }
+  body.home code, body.home pre, body.home .cp-mono {
+    font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  body.home p code,
+  body.home .cp-output-foot code {
+    background: var(--cp-surface) !important;
+    border: 1px solid var(--cp-border);
+    border-radius: 5px;
+    padding: 0.1rem 0.38rem;
+    font-size: 0.86em;
+    color: var(--cp-text) !important;
+  }
+  body.home .cp-output-foot code {
+    background: rgba(30, 41, 59, 0.7) !important;
+    border-color: #334155;
+    color: #E2E8F0 !important;
+  }
+  /* Prevent off-screen offcanvas or wide children from causing horizontal scroll on mobile */
+  html:has(body.home) {
+    overflow-x: clip;
+  }
+  body.home a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* ----- Shared layout helpers ----- */
+  .cp-container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+  .cp-section {
+    padding: clamp(4rem, 7vw, 6rem) 0;
+    border-top: 1px solid var(--cp-border);
+    position: relative;
+  }
+  .cp-section-alt {
+    background: var(--cp-surface-2);
+  }
+  .cp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cp-accent);
+    margin: 0 0 0.75rem;
+  }
+  .cp-section-head {
+    max-width: 680px;
+    margin-bottom: 2.5rem;
+  }
+  .cp-section-head h2 {
+    font-size: clamp(1.75rem, 2.8vw, 2.35rem) !important;
+    font-weight: 700;
+    line-height: 1.15;
+    margin: 0 0 0.75rem;
+  }
+  .cp-section-head p {
+    font-size: 1.02rem;
+    color: var(--cp-text-muted);
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  /* ==========================================================================
+     1. SPLIT HERO (60 / 40)
+     ========================================================================== */
+  .cp-hero {
+    position: relative;
+    padding: clamp(3rem, 6vw, 5.25rem) 0 clamp(3rem, 5vw, 4.5rem);
+    background-image:
+      radial-gradient(ellipse 65% 50% at 75% 15%, rgba(0, 188, 207, 0.10), transparent 70%),
+      linear-gradient(to right, var(--cp-grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--cp-grid-line) 1px, transparent 1px);
+    background-size: 100% 100%, 48px 48px, 48px 48px;
+  }
+  .cp-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 3.5rem);
+    align-items: center;
+  }
+
+  /* Momentum pill badge */
+  .cp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.3rem 0.8rem 0.3rem 0.35rem;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 0.7rem;
+    border: 1px solid var(--cp-accent-border);
+    background: var(--cp-accent-soft);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--cp-text);
+    margin-bottom: 1.5rem;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .cp-pill:hover {
+    border-color: var(--cp-accent);
+  }
+  .cp-pill-tag {
+    display: inline-block;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    background: var(--cp-accent);
+    color: var(--cp-accent-ink);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  .announce a.announce-link {
-    color: var(--announce-text);
-    text-decoration: none;
+  .cp-pill-arrow {
+    color: var(--cp-accent);
+    font-family: 'JetBrains Mono', monospace;
+    transition: transform 0.15s ease;
+  }
+  .cp-pill:hover .cp-pill-arrow { transform: translateX(2px); }
+
+  .cp-hero h1 {
+    font-size: clamp(2.35rem, 4.2vw, 3.55rem) !important;
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    margin: 0 0 1.25rem;
+  }
+  .cp-hero h1 .cp-accent-text {
+    color: var(--cp-accent);
+  }
+  .cp-hero-sub {
+    font-size: clamp(1rem, 0.5vw + 0.92rem, 1.125rem);
+    color: var(--cp-text-muted);
+    line-height: 1.65;
+    max-width: 58ch;
+    margin: 0 0 2rem;
+  }
+  .cp-hero-sub strong {
+    color: var(--cp-text);
+    font-weight: 600;
+  }
+
+  .cp-hero-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.75rem;
+  }
+  .cp-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.78rem 1.35rem;
+    border-radius: 8px;
+    background: var(--cp-accent);
+    color: var(--cp-accent-ink) !important;
+    font-weight: 600;
+    font-size: 0.94rem;
+    border: 1px solid transparent;
+    transition: background 0.15s ease, transform 0.08s ease;
+  }
+  .cp-btn-primary:hover {
+    background: var(--cp-accent-hover);
+    color: var(--cp-accent-ink) !important;
+  }
+  .cp-btn-primary:active { transform: translateY(1px); }
+
+  .cp-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.78rem 1.3rem;
+    border-radius: 8px;
+    background: var(--cp-surface);
+    color: var(--cp-text) !important;
+    font-weight: 600;
+    font-size: 0.94rem;
+    border: 1px solid var(--cp-border-strong);
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+  }
+  .cp-btn-secondary:hover {
+    border-color: var(--cp-accent);
+    background: var(--cp-surface-hover);
+    color: var(--cp-text) !important;
+  }
+  .cp-btn-secondary:active { transform: translateY(1px); }
+
+  .cp-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--cp-text-subtle);
+  }
+  .cp-hero-meta a:hover { color: var(--cp-accent); }
+  .cp-meta-sep { opacity: 0.4; }
+
+  /* Hero Right: Live Config + Telemetry Preview Card */
+  .cp-telemetry-card {
+    background: var(--cp-code-bg);
+    border: 1px solid var(--cp-code-border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--cp-shadow);
+    color: var(--cp-code-text);
+  }
+  .cp-tc-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 1rem;
+    background: var(--cp-code-header);
+    border-bottom: 1px solid var(--cp-code-border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.74rem;
+  }
+  .cp-tc-dots {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
+    color: #94A3B8;
   }
-  .announce a.announce-link:hover { text-decoration: underline; }
-  .announce a.announce-link::after {
-    content: '→';
-    transition: transform 0.15s ease;
+  .cp-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cp-ok);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+    animation: cpPulse 2.2s infinite;
   }
-  .announce a.announce-link:hover::after { transform: translateX(2px); }
+  @keyframes cpPulse {
+    0%   { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+    70%  { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+  .cp-tc-badge {
+    color: #00BCCF;
+    background: rgba(0, 188, 207, 0.12);
+    border: 1px solid rgba(0, 188, 207, 0.28);
+    border-radius: 4px;
+    padding: 0.1rem 0.45rem;
+    font-size: 0.68rem;
+  }
+  .cp-tc-code {
+    padding: 0.95rem 1.1rem;
+    border-bottom: 1px solid var(--cp-code-border);
+    overflow-x: auto;
+  }
+  .cp-tc-code pre {
+    margin: 0;
+    font-size: 0.77rem;
+    line-height: 1.62;
+    color: #E2E8F0;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .cp-tc-stream {
+    padding: 0.85rem 1.1rem 1rem;
+    background: rgba(15, 23, 42, 0.55);
+  }
+  .cp-tc-stream-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.69rem;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.65rem;
+  }
+  .cp-stream-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .cp-stream-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.42rem 0.6rem;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.42);
+    border: 1px solid rgba(51, 65, 85, 0.45);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.73rem;
+    transition: border-color 0.25s ease, background 0.25s ease;
+  }
+  .cp-stream-row.is-tick {
+    border-color: rgba(0, 188, 207, 0.5);
+    background: rgba(0, 188, 207, 0.08);
+  }
+  .cp-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .cp-status-dot.ok   { background: var(--cp-ok); }
+  .cp-status-dot.warn { background: var(--cp-warn); }
+  .cp-status-dot.err  { background: var(--cp-err); }
+  .cp-stream-name {
+    color: #F1F5F9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cp-stream-name span {
+    color: #64748B;
+    font-size: 0.68rem;
+  }
+  .cp-stream-lat {
+    color: #94A3B8;
+    font-variant-numeric: tabular-nums;
+  }
+  .cp-stream-state {
+    font-size: 0.66rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .cp-stream-state.ok   { color: #34D399; background: var(--cp-ok-soft); }
+  .cp-stream-state.warn { color: #FBBF24; background: var(--cp-warn-soft); }
+  .cp-stream-state.err  { color: #FB7185; background: var(--cp-err-soft); }
 
-  /* ===== Brand (used in footer) =====
-     The horizontal lockup, 2.83:1 and never below 120px wide. The anchor is
-     empty and named by aria-label, so the accessible name survives. */
+  /* Syntax colors inside code blocks */
+  .cp-kw  { color: #38BDF8; }
+  .cp-id  { color: #CBD5E1; }
+  .cp-str { color: #34D399; }
+  .cp-num { color: #FBBF24; }
+  .cp-cmt { color: #64748B; }
+  .cp-pun { color: #64748B; }
+  .cp-lbl { color: #00BCCF; }
+
+  @media (max-width: 960px) {
+    .cp-hero-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ==========================================================================
+     2. ARCHITECTURAL PROOF STRIP + PRODUCTION LOGOS
+     ========================================================================== */
+  .cp-proof-strip {
+    border-top: 1px solid var(--cp-border);
+    border-bottom: 1px solid var(--cp-border);
+    background: var(--cp-surface);
+  }
+  .cp-proof-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .cp-proof-item {
+    padding: 1.75rem 1.5rem;
+    border-right: 1px solid var(--cp-border);
+  }
+  .cp-proof-item:last-child { border-right: none; }
+  .cp-proof-metric {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--cp-accent);
+    margin: 0 0 0.35rem;
+    letter-spacing: -0.02em;
+  }
+  .cp-proof-title {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--cp-text);
+    margin: 0 0 0.35rem;
+  }
+  .cp-proof-desc {
+    font-size: 0.84rem;
+    color: var(--cp-text-muted);
+    line-height: 1.5;
+    margin: 0;
+  }
+  @media (max-width: 960px) {
+    .cp-proof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cp-proof-item:nth-child(2) { border-right: none; }
+    .cp-proof-item:nth-child(1),
+    .cp-proof-item:nth-child(2) { border-bottom: 1px solid var(--cp-border); }
+  }
+  @media (max-width: 540px) {
+    .cp-proof-grid { grid-template-columns: 1fr; }
+    .cp-proof-item { border-right: none; border-bottom: 1px solid var(--cp-border); padding: 1.35rem 1.25rem; }
+    .cp-proof-item:last-child { border-bottom: none; }
+  }
+
+  /* Production logo bar */
+  .cp-logos-band {
+    padding: 2rem 0;
+    background: var(--cp-bg);
+  }
+  .cp-logos-eyebrow {
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cp-text-subtle);
+    margin: 0 0 1.25rem;
+  }
+  .cp-logo-grid {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 1.25rem 1.5rem;
+    align-items: center;
+    justify-items: center;
+  }
+  .cp-logo-grid img {
+    max-height: 24px;
+    max-width: 100%;
+    object-fit: contain;
+    filter: grayscale(100%);
+    opacity: 0.72;
+    transition: filter 0.2s ease, opacity 0.2s ease;
+  }
+  .cp-logo-grid img:hover { filter: grayscale(0%); opacity: 1; }
+  .cp-logo-grid .darker  { filter: grayscale(100%) brightness(40%); }
+  .cp-logo-grid .lighter { filter: grayscale(100%) contrast(50%); }
+  .cp-logo-grid .slightly-darker  { filter: grayscale(100%) brightness(75%); }
+  .cp-logo-grid .slightly-lighter { filter: grayscale(100%) contrast(75%); }
+  .cp-logo-grid .apple-fix { filter: grayscale(100%) contrast(5%) brightness(75%) !important; }
+  [data-dark-mode] .cp-logo-grid img {
+    filter: grayscale(100%) invert(88%);
+    opacity: 0.68;
+  }
+  [data-dark-mode] .cp-logo-grid img:hover { filter: grayscale(0%) invert(0%); opacity: 1; }
+  [data-dark-mode] .cp-logo-grid .darker  { filter: grayscale(100%) invert(88%) brightness(145%); }
+  [data-dark-mode] .cp-logo-grid .lighter { filter: grayscale(100%) invert(78%); }
+  [data-dark-mode] .cp-logo-grid .slightly-darker  { filter: grayscale(100%) invert(88%) brightness(120%); }
+  [data-dark-mode] .cp-logo-grid .slightly-lighter { filter: grayscale(100%) invert(82%); }
+  [data-dark-mode] .cp-logo-grid .apple-fix { filter: grayscale(100%) invert(95%) !important; }
+  .cp-logo-list-mobile {
+    display: none;
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--cp-text-muted);
+    line-height: 1.7;
+    margin: 0;
+  }
+  .cp-logo-list-mobile strong { color: var(--cp-text); font-weight: 600; }
+  @media (max-width: 900px) {
+    .cp-logo-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .cp-logo-grid { display: none; }
+    .cp-logo-list-mobile { display: block; }
+  }
+
+  /* ==========================================================================
+     3. INTERACTIVE PROBE SWITCHER
+     ========================================================================== */
+  .cp-probe-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .cp-probe-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--cp-border);
+    background: var(--cp-surface);
+    color: var(--cp-text-muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .cp-probe-tab:hover {
+    border-color: var(--cp-border-strong);
+    color: var(--cp-text);
+  }
+  .cp-probe-tab[aria-selected="true"] {
+    border-color: var(--cp-accent);
+    background: var(--cp-accent-soft);
+    color: var(--cp-text);
+    font-weight: 600;
+  }
+  .cp-probe-tab .cp-tab-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.66rem;
+    padding: 0.08rem 0.35rem;
+    border-radius: 4px;
+    background: var(--cp-surface-2);
+    color: var(--cp-text-subtle);
+  }
+  .cp-probe-tab[aria-selected="true"] .cp-tab-tag {
+    background: var(--cp-accent);
+    color: var(--cp-accent-ink);
+  }
+
+  .cp-probe-panel { display: none; }
+  .cp-probe-panel[data-active="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 1.25rem;
+    animation: cpFadeIn 0.18s ease-out;
+  }
+  @keyframes cpFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @media (max-width: 900px) {
+    .cp-probe-panel[data-active="true"] { grid-template-columns: 1fr; }
+  }
+
+  .cp-code-card {
+    background: var(--cp-code-bg);
+    border: 1px solid var(--cp-code-border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .cp-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 1rem;
+    background: var(--cp-code-header);
+    border-bottom: 1px solid var(--cp-code-border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.74rem;
+    color: #94A3B8;
+  }
+  .cp-code-body {
+    padding: 1rem 1.15rem;
+    overflow-x: auto;
+    flex: 1;
+  }
+  .cp-code-body pre {
+    margin: 0;
+    font-size: 0.79rem;
+    line-height: 1.65;
+    color: #E2E8F0;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .cp-copy-btn {
+    border: 1px solid #334155;
+    background: #111C30;
+    color: #CBD5E1;
+    border-radius: 6px;
+    padding: 0.25rem 0.6rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .cp-copy-btn:hover { border-color: #00BCCF; color: #FFFFFF; }
+  .cp-copy-btn[data-copied="true"] {
+    border-color: var(--cp-ok);
+    color: var(--cp-ok);
+  }
+
+  .cp-output-foot {
+    padding: 0.85rem 1.15rem;
+    border-top: 1px solid var(--cp-code-border);
+    background: rgba(15, 23, 42, 0.7);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.82rem;
+    color: #94A3B8;
+  }
+  .cp-inline-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--cp-accent) !important;
+    font-weight: 600;
+    font-size: 0.84rem;
+  }
+  .cp-inline-link:hover { text-decoration: underline; }
+
+  /* ==========================================================================
+     4. INTERACTIVE SVG ARCHITECTURE DIAGRAM
+     ========================================================================== */
+  .cp-arch-card {
+    background: var(--cp-surface);
+    border: 1px solid var(--cp-border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    box-shadow: var(--cp-shadow);
+  }
+  .cp-arch-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .cp-arch-btn {
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    border: 1px solid var(--cp-border);
+    background: var(--cp-surface-2);
+    color: var(--cp-text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .cp-arch-btn:hover { color: var(--cp-text); border-color: var(--cp-border-strong); }
+  .cp-arch-btn[aria-pressed="true"] {
+    border-color: var(--cp-accent);
+    background: var(--cp-accent-soft);
+    color: var(--cp-text);
+    font-weight: 600;
+  }
+
+  .cp-arch-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding: 0.25rem 0;
+  }
+  .cp-arch-svg {
+    width: 100%;
+    min-width: 760px;
+    height: auto;
+    display: block;
+  }
+  .cp-arch-svg .stage-box {
+    fill: var(--cp-surface-2);
+    stroke: var(--cp-border-strong);
+    stroke-width: 1.25;
+    transition: stroke 0.2s ease, fill 0.2s ease;
+    cursor: pointer;
+  }
+  .cp-arch-svg .stage-group:hover .stage-box,
+  .cp-arch-svg .stage-group.is-selected .stage-box {
+    stroke: var(--cp-accent);
+    stroke-width: 1.8;
+  }
+  .cp-arch-svg .stage-core .stage-box {
+    fill: var(--cp-accent-soft);
+    stroke: var(--cp-accent);
+    stroke-width: 1.6;
+  }
+  .cp-arch-svg .pill-node {
+    fill: var(--cp-surface);
+    stroke: var(--cp-border);
+    stroke-width: 1;
+  }
+  .cp-arch-svg .pill-node-accent {
+    fill: var(--cp-surface);
+    stroke: var(--cp-accent-border);
+    stroke-width: 1.2;
+  }
+  .cp-arch-svg .svg-title {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    fill: var(--cp-text);
+  }
+  .cp-arch-svg .svg-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    font-weight: 600;
+    fill: var(--cp-accent);
+    letter-spacing: 0.08em;
+  }
+  .cp-arch-svg .svg-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    fill: var(--cp-text);
+  }
+  .cp-arch-svg .svg-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    fill: var(--cp-text-muted);
+  }
+  .cp-arch-svg .flow-line {
+    fill: none;
+    stroke: var(--cp-border-strong);
+    stroke-width: 1.5;
+  }
+  .cp-arch-svg .flow-pulse {
+    fill: none;
+    stroke: var(--cp-accent);
+    stroke-width: 1.8;
+    stroke-dasharray: 5 7;
+    animation: cpFlow 1.6s linear infinite;
+  }
+  @keyframes cpFlow {
+    to { stroke-dashoffset: -24; }
+  }
+
+  .cp-arch-detail {
+    margin-top: 1.25rem;
+    padding: 1rem 1.2rem;
+    border-radius: 10px;
+    background: var(--cp-surface-2);
+    border: 1px solid var(--cp-border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .cp-arch-detail-text {
+    font-size: 0.9rem;
+    color: var(--cp-text-muted);
+    margin: 0;
+    max-width: 78ch;
+  }
+  .cp-arch-detail-text strong { color: var(--cp-text); }
+
+  /* ==========================================================================
+     5. BUY VS. BUILD COMPARISON TABLE
+     ========================================================================== */
+  .cp-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--cp-border);
+    border-radius: 12px;
+    background: var(--cp-surface);
+  }
+  body.home table.cp-matrix {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 !important;
+    font-size: 0.88rem;
+    background: transparent !important;
+    color: var(--cp-text) !important;
+  }
+  body.home table.cp-matrix th,
+  body.home table.cp-matrix td {
+    padding: 0.95rem 1.15rem;
+    text-align: left;
+    border-bottom: 1px solid var(--cp-border) !important;
+    border-right: 1px solid var(--cp-border);
+    vertical-align: top;
+    background: transparent !important;
+    color: var(--cp-text-muted) !important;
+  }
+  body.home table.cp-matrix th:last-child,
+  body.home table.cp-matrix td:last-child { border-right: none; }
+  body.home table.cp-matrix tbody tr:last-child td { border-bottom: none !important; }
+  body.home table.cp-matrix thead th {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--cp-text) !important;
+    background: var(--cp-surface-2) !important;
+    white-space: nowrap;
+  }
+  body.home table.cp-matrix td:first-child {
+    font-weight: 600;
+    color: var(--cp-text) !important;
+    width: 22%;
+  }
+  body.home table.cp-matrix th.cp-col-highlight,
+  body.home table.cp-matrix td.cp-col-highlight {
+    background: var(--cp-accent-soft) !important;
+    color: var(--cp-text) !important;
+  }
+  body.home table.cp-matrix th.cp-col-highlight {
+    color: var(--cp-accent) !important;
+  }
+  .cp-check { color: var(--cp-ok); font-weight: 700; margin-right: 0.35rem; }
+  .cp-warn-mark { color: var(--cp-warn); font-weight: 700; margin-right: 0.35rem; }
+  .cp-cross { color: var(--cp-err); font-weight: 700; margin-right: 0.35rem; }
+
+  /* ==========================================================================
+     6. RECENT MOMENTUM & PRODUCTION STORIES
+     ========================================================================== */
+  .cp-cards-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  @media (max-width: 900px) {
+    .cp-cards-3 { grid-template-columns: 1fr; }
+  }
+  .cp-card {
+    background: var(--cp-surface);
+    border: 1px solid var(--cp-border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .cp-card:hover {
+    border-color: var(--cp-accent-border);
+    transform: translateY(-2px);
+  }
+  .cp-card-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--cp-accent);
+  }
+  .cp-card h3 {
+    font-size: 1.08rem;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1.3;
+  }
+  .cp-card p {
+    font-size: 0.9rem;
+    color: var(--cp-text-muted);
+    margin: 0;
+    line-height: 1.58;
+  }
+  .cp-card-foot {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--cp-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: var(--cp-text-subtle);
+  }
+
+  .cp-stories-bar {
+    margin-top: 2rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--cp-border);
+  }
+  .cp-stories-head {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cp-text-subtle);
+    margin: 0 0 1rem;
+  }
+  .cp-story-quote {
+    font-size: 0.94rem;
+    color: var(--cp-text);
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  /* ==========================================================================
+     7. FOOTER CTA & FOOTER
+     ========================================================================== */
+  .cp-cta-band {
+    border-top: 1px solid var(--cp-border);
+    background:
+      radial-gradient(ellipse 60% 80% at 50% 0%, rgba(0, 188, 207, 0.12), transparent 72%),
+      var(--cp-surface-2);
+    padding: clamp(3.5rem, 6vw, 5rem) 0;
+    text-align: center;
+  }
+  .cp-cta-band h2 {
+    font-size: clamp(1.75rem, 3vw, 2.4rem) !important;
+    font-weight: 800;
+    margin: 0 0 0.75rem;
+  }
+  .cp-cta-band p {
+    color: var(--cp-text-muted);
+    max-width: 56ch;
+    margin: 0 auto 1.75rem;
+    font-size: 1rem;
+  }
+  .cp-docker-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 100%;
+    padding: 0.55rem 0.65rem 0.55rem 1.1rem;
+    border-radius: 10px;
+    background: var(--cp-code-bg);
+    border: 1px solid var(--cp-code-border);
+    box-shadow: var(--cp-shadow);
+    margin-bottom: 1.5rem;
+  }
+  .cp-docker-pill code {
+    font-size: 0.84rem;
+    color: #E2E8F0;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  @media (max-width: 540px) {
+    .cp-docker-pill {
+      padding: 0.5rem 0.55rem 0.5rem 0.8rem;
+      gap: 0.5rem;
+    }
+    .cp-docker-pill code {
+      font-size: 0.72rem;
+    }
+  }
+  .cp-docker-pill .cp-prompt {
+    color: var(--cp-accent);
+    user-select: none;
+  }
+
+  /* Footer with finalized brand lockup (auto-swaps light/dark) */
+  .cp-footer {
+    border-top: 1px solid var(--cp-border);
+    background: var(--cp-bg);
+    padding: 3.5rem 0 2rem;
+  }
+  .cp-footer-top {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr 1fr 1fr;
+    gap: 2.5rem;
+    padding-bottom: 2.25rem;
+    border-bottom: 1px solid var(--cp-border);
+  }
   .cp-brand {
     display: block;
     width: 150px;
     height: 53px;
     background: url("/logo/cloudprober-horizontal.svg") no-repeat left center;
     background-size: contain;
+    margin-bottom: 0.85rem;
   }
-  /* Ink turns white on dark; signal and target stay as they are. */
   [data-dark-mode] .cp-brand {
     background-image: url("/logo/cloudprober-horizontal-ondark.svg");
   }
-  .cp-icon-btn {
-    width: 36px;
-    height: 36px;
-    display: inline-grid;
-    place-items: center;
-    border-radius: 8px;
-    color: var(--text-muted);
-    transition: background 0.15s ease, color 0.15s ease;
-    cursor: pointer;
-    background: transparent;
-    border: none;
-    padding: 0;
-  }
-  .cp-icon-btn:hover { background: var(--surface); color: var(--text); }
-  .cp-icon-btn svg { width: 18px; height: 18px; }
-
-  /* ===== Hero ===== */
-  .cp-hero {
-    padding: clamp(4.5rem, 9vw, 8rem) 1.5rem clamp(1.75rem, 3vw, 2.5rem);
-    text-align: center;
-    max-width: 980px;
-    margin: 0 auto;
-  }
-  .cp-hero h1 {
-    font-size: clamp(2.25rem, 5vw + 0.25rem, 4rem) !important;
-    line-height: 1.05;
-    letter-spacing: -0.035em;
-    font-weight: 700;
-    margin: 0 0 1.25rem;
-    color: var(--text);
-  }
-  .cp-hero p.sub {
-    font-size: clamp(1.05rem, 0.6vw + 0.95rem, 1.25rem);
-    color: var(--text-muted);
-    max-width: 640px;
-    margin: 0 auto 2.25rem;
-    line-height: 1.55;
-  }
-  .cp-hero-ctas {
-    display: inline-flex;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .cp-btn-hero-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.85rem 1.5rem;
-    border-radius: 10px;
-    background: var(--accent);
-    color: var(--accent-ink) !important;
-    font-weight: 600;
-    font-size: 1rem;
-    transition: background 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
-    box-shadow: var(--shadow);
-  }
-  .cp-btn-hero-primary:hover {
-    background: var(--accent-hover);
-    box-shadow: var(--shadow-hover);
-    color: var(--accent-ink) !important;
-  }
-  .cp-btn-hero-primary:active { transform: translateY(1px); }
-  .cp-btn-hero-secondary {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.85rem 1.4rem;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text) !important;
-    font-weight: 600;
-    font-size: 1rem;
-    transition: border-color 0.15s ease, background 0.15s ease, transform 0.05s ease;
-  }
-  .cp-btn-hero-secondary:hover {
-    border-color: var(--text-muted);
-    background: var(--surface);
-    color: var(--text) !important;
-  }
-  .cp-btn-hero-secondary:active { transform: translateY(1px); }
-  .cp-btn-hero-secondary svg { width: 18px; height: 18px; }
-  .cp-star-count {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding-left: 0.6rem;
-    margin-left: 0.4rem;
-    border-left: 1px solid var(--border);
-    color: var(--text-muted);
-    font-weight: 500;
-    font-size: 0.9rem;
-  }
-  .cp-btn-hero-secondary:hover .cp-star-count { color: var(--text); }
-
-  /* ===== Capabilities (band 3) ===== */
-  .cp-capabilities {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: clamp(3.5rem, 7vw, 5.5rem) 1.5rem;
-  }
-  .cp-capabilities-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-  }
-  .cp-cap-cards {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.85rem;
-    margin-bottom: 1.75rem;
-  }
-  .cp-cap-card {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 1.25rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.7rem;
-    text-align: left;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
-    font: inherit;
-    color: inherit;
-    position: relative;
-  }
-  .cp-cap-card:hover { border-color: var(--text-muted); }
-  .cp-cap-card[aria-selected="true"] {
-    border-color: var(--accent);
-    background: var(--announce-bg);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-  .cp-cap-card[aria-selected="true"]::after {
-    content: '';
-    position: absolute;
-    bottom: -10px;
-    left: 50%;
-    transform: translateX(-50%) rotate(45deg);
-    width: 14px;
-    height: 14px;
-    background: var(--announce-bg);
-    border-right: 1px solid var(--accent);
-    border-bottom: 1px solid var(--accent);
-    z-index: 1;
-  }
-  .cp-cap-card-icon {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    background: var(--announce-bg);
-    color: var(--accent);
-    transition: background 0.15s ease, color 0.15s ease;
-  }
-  .cp-cap-card[aria-selected="true"] .cp-cap-card-icon {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-  .cp-cap-card-icon svg { width: 22px; height: 22px; }
-  .cp-cap-card-title {
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: -0.008em;
-    line-height: 1.3;
-    color: var(--text);
-  }
-  .cp-cap-card-sub {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-  }
-  .cp-cap-panels {
-    background: var(--bg);
-    border: 1px solid var(--accent);
-    border-radius: 12px;
-    padding: 2rem 2.25rem;
-    min-height: 170px;
-    position: relative;
-    box-shadow: 0 1px 3px rgba(23, 107, 171, 0.06);
-  }
-  .cp-cap-panel { display: none; }
-  .cp-cap-panel[data-active="true"] {
-    display: block;
-    animation: cpCapFade 0.2s ease-out;
-  }
-  @keyframes cpCapFade {
-    from { opacity: 0; transform: translateY(4px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  .cp-cap-panel h3 {
-    margin: 0 0 0.75rem;
-    font-size: 1.3rem;
-    font-weight: 700;
-    letter-spacing: -0.012em;
-    color: var(--text);
-  }
-  .cp-cap-panel p {
-    margin: 0 0 0.85rem;
-    font-size: 0.98rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-    max-width: 80ch;
-  }
-  .cp-cap-panel p:last-child { margin-bottom: 0; }
-  .cp-cap-panel strong { color: var(--text); font-weight: 600; }
-  @media (max-width: 1100px) {
-    .cp-cap-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .cp-cap-card[aria-selected="true"]::after { display: none; }
-  }
-  @media (max-width: 540px) {
-    .cp-cap-cards { grid-template-columns: 1fr; gap: 0.6rem; }
-    .cp-cap-panels { padding: 1.5rem 1.25rem; }
-  }
-
-  /* ===== Quickstart (band 4) — what using it actually looks like ===== */
-  .cp-quickstart {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: clamp(3rem, 6vw, 4.5rem) 1.5rem;
-  }
-  .cp-quickstart-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: clamp(2rem, 4vw, 3.5rem);
-    align-items: center;
-  }
-  /* Grid items default to min-width:auto, which lets the nowrap command
-     lines push the column wider than the viewport. */
-  .cp-qs-col { min-width: 0; }
-  .cp-qs-step-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    margin: 0 0 0.7rem;
-  }
-  .cp-qs-col h2 {
-    font-size: clamp(1.5rem, 2vw + 1rem, 2rem) !important;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    font-weight: 700;
-    margin: 0 0 0.9rem;
-    color: var(--text);
-  }
-  .cp-qs-col p {
-    color: var(--text-muted);
-    font-size: 1rem;
-    line-height: 1.65;
-    margin: 0 0 1.5rem;
-  }
-  .cp-qs-col p:last-of-type { margin-bottom: 0; }
-  .cp-qs-col p code { overflow-wrap: anywhere; }
-
-  /* Single-line install command, with a copy button. */
-  .cp-cmd {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    background: #0e1116;
-    border: 1px solid #1d222b;
-    border-radius: 10px;
-    padding: 0.85rem 0.85rem 0.85rem 1.1rem;
-    margin: 0 0 1.5rem;
-    box-shadow: 0 6px 20px rgba(15, 20, 25, 0.06);
-  }
-  [data-dark-mode] .cp-cmd { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
-  .cp-cmd code {
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    white-space: nowrap;
-    font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 0.82rem;
-    color: #d4d4d4;
-    background: none;
-    border: none;
-    padding: 0;
-  }
-  .cp-cmd code .prompt { color: #6a9955; user-select: none; }
-  .cp-copy-btn {
-    flex: none;
-    border: 1px solid #2b313b;
-    background: #171b22;
-    color: #9aa4b2;
-    border-radius: 7px;
-    padding: 0.35rem 0.6rem;
-    font: inherit;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-  }
-  .cp-copy-btn:hover { background: #1f242c; color: #e6e6e6; border-color: #3a414d; }
-  .cp-copy-btn[data-copied='true'] { color: #7ec699; border-color: #2f5d43; }
-
-  @media (max-width: 820px) {
-    .cp-quickstart-inner { grid-template-columns: 1fr; gap: 2.25rem; }
-  }
-
-  /* ===== Trusted-by (band 3) — the lead social proof, right under the hero ===== */
-  .cp-trusted {
-    padding: clamp(1.5rem, 2.5vw, 2rem) 1.5rem clamp(2.5rem, 5vw, 4rem);
-    background: var(--bg);
-    text-align: center;
-  }
-  .cp-trusted-eyebrow {
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    margin: 0 0 1.25rem;
-  }
-  .cp-logo-grid {
-    max-width: 1200px;
-    margin: 0 auto;
-    box-sizing: border-box;
-    display: grid;
-    grid-template-columns: repeat(9, minmax(0, 1fr));
-    gap: 1.4rem 1.5rem;
-    justify-items: center;
-    align-items: center;
-  }
-  .cp-logo-grid > :nth-child(9n+1) { justify-self: start; }
-  .cp-logo-grid > :nth-child(9n)   { justify-self: end; }
-  .cp-logo-grid img {
-    max-height: 28px;
-    max-width: 100%;
-    object-fit: contain;
-    filter: grayscale(100%);
-    opacity: 0.85;
-    transition: filter 0.25s ease, opacity 0.25s ease;
-  }
-  .cp-logo-grid img:hover {
-    filter: grayscale(0%);
-    opacity: 1;
-  }
-  .cp-logo-grid .darker  { filter: grayscale(100%) brightness(40%); }
-  .cp-logo-grid .lighter { filter: grayscale(100%) contrast(50%);   }
-  .cp-logo-grid .slightly-darker  { filter: grayscale(100%) brightness(75%); }
-  .cp-logo-grid .slightly-lighter { filter: grayscale(100%) contrast(75%);   }
-  .cp-logo-grid .apple-fix { filter: grayscale(100%) contrast(5%) brightness(75%) !important; }
-  [data-dark-mode] .cp-logo-grid img {
-    filter: grayscale(100%) invert(85%);
-    opacity: 0.75;
-  }
-  [data-dark-mode] .cp-logo-grid img:hover {
-    filter: grayscale(0%) invert(0%);
-    opacity: 1;
-  }
-  [data-dark-mode] .cp-logo-grid .darker  { filter: grayscale(100%) invert(85%) brightness(150%); }
-  [data-dark-mode] .cp-logo-grid .lighter { filter: grayscale(100%) invert(75%); }
-  [data-dark-mode] .cp-logo-grid .slightly-darker  { filter: grayscale(100%) invert(85%) brightness(125%); }
-  [data-dark-mode] .cp-logo-grid .slightly-lighter { filter: grayscale(100%) invert(80%); }
-  [data-dark-mode] .cp-logo-grid .apple-fix { filter: grayscale(100%) invert(95%) !important; }
-  .cp-trusted-note {
-    margin: 1.5rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-  }
-  body.home .cp-trusted-note a {
-    color: var(--text-muted);
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 1px;
-  }
-  body.home .cp-trusted-note a:hover {
-    color: var(--text);
-    border-bottom-color: var(--text-muted);
-  }
-  .cp-logo-list {
-    display: none;
-    max-width: 720px;
-    margin: 0 auto;
-    font-size: 0.95rem;
-    line-height: 1.7;
-    color: var(--text-muted);
-  }
-  .cp-logo-list strong { color: var(--text); font-weight: 600; }
-  @media (max-width: 900px) {
-    .cp-logo-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.25rem 1.25rem; }
-    .cp-logo-grid > :nth-child(9n+1),
-    .cp-logo-grid > :nth-child(9n)   { justify-self: center; }
-    .cp-logo-grid > :nth-child(6n+1) { justify-self: start; }
-    .cp-logo-grid > :nth-child(6n)   { justify-self: end; }
-  }
-  @media (max-width: 600px) {
-    .cp-logo-grid { display: none; }
-    .cp-logo-list { display: block; }
-  }
-
-  /* ===== Deep-dive bands (band 5) ===== */
-  .cp-deepdive-section { background: var(--bg); }
-  .cp-deepdive {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: clamp(4rem, 8vw, 6.5rem) 1.5rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4rem;
-    align-items: center;
-  }
-  .cp-deepdive + .cp-deepdive { border-top: 1px solid var(--border); }
-  .cp-deepdive.reverse .cp-deepdive-text   { order: 2; }
-  .cp-deepdive.reverse .cp-deepdive-visual { order: 1; }
-  .cp-deepdive-text h2 {
-    font-size: clamp(1.5rem, 2.5vw + 0.6rem, 2.1rem);
-    font-weight: 700;
-    letter-spacing: -0.018em;
-    line-height: 1.15;
-    margin: 0 0 1.1rem;
-    color: var(--text);
-  }
-  .cp-deepdive-text p {
-    color: var(--text-muted);
-    font-size: 1.02rem;
-    line-height: 1.65;
-    margin: 0 0 1rem;
-    max-width: 50ch;
-  }
-  .cp-deepdive-text p:last-of-type { margin-bottom: 0; }
-  .cp-deepdive-text strong { color: var(--text); font-weight: 600; }
-  a.cp-dd-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-top: 1.25rem;
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 0.95rem;
-    text-decoration: none;
-  }
-  a.cp-dd-link::after {
-    content: '→';
-    transition: transform 0.15s ease;
-  }
-  a.cp-dd-link:hover::after { transform: translateX(3px); }
-
-  .cp-code-frame {
-    background: #0e1116;
-    border: 1px solid #1d222b;
-    border-radius: 12px;
-    padding: 1.25rem 1.5rem;
-    font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 0.84rem;
-    line-height: 1.7;
-    color: #d4d4d4;
-    overflow-x: auto;
-    box-shadow: 0 12px 32px rgba(15, 20, 25, 0.08);
-    position: relative;
-  }
-  .cp-code-frame::before {
-    content: '';
-    position: absolute;
-    top: 12px; left: 14px;
-    width: 8px; height: 8px;
-    border-radius: 50%;
-    background: #3a3f47;
-    box-shadow: 14px 0 #3a3f47, 28px 0 #3a3f47;
-  }
-  .cp-code-frame pre {
-    margin: 18px 0 0;
-    font: inherit;
-    color: inherit;
-    white-space: pre;
-    background: transparent;
-    border: none;
-    padding: 0;
-  }
-  .cp-code-frame .kw    { color: #c586c0; }
-  .cp-code-frame .id    { color: #9cdcfe; }
-  .cp-code-frame .str   { color: #ce9178; }
-  .cp-code-frame .num   { color: #b5cea8; }
-  .cp-code-frame .cmt   { color: #6a9955; }
-  .cp-code-frame .punct { color: #808792; }
-  [data-dark-mode] .cp-code-frame { box-shadow: 0 12px 32px rgba(0,0,0,0.5); }
-
-  .cp-dd-diagram {
-    width: 100%;
-    max-width: 480px;
-    height: auto;
-    color: var(--text);
-  }
-  .cp-dd-diagram .node {
-    fill: var(--bg);
-    stroke: var(--border);
-    stroke-width: 1.4;
-  }
-  .cp-dd-diagram .node-accent {
-    fill: var(--announce-bg);
-    stroke: var(--accent);
-    stroke-width: 1.8;
-  }
-  .cp-dd-diagram .node-optional {
-    fill: var(--surface);
-    stroke: var(--border);
-    stroke-width: 1.4;
-    stroke-dasharray: 4 4;
-  }
-  .cp-dd-diagram .inner-pill {
-    fill: var(--bg);
-    stroke: var(--border);
-    stroke-width: 1;
-  }
-  .cp-dd-diagram .label {
-    font-family: 'Inter', sans-serif;
-    font-size: 13px;
-    font-weight: 600;
-    fill: var(--text);
-  }
-  .cp-dd-diagram .label-big {
-    font-family: 'Inter', sans-serif;
-    font-size: 16px;
-    font-weight: 700;
-    fill: var(--text);
-  }
-  .cp-dd-diagram .sub {
-    font-family: 'Inter', sans-serif;
-    font-size: 11px;
-    fill: var(--text-muted);
-  }
-  .cp-dd-diagram .sub-small {
-    font-family: 'Inter', sans-serif;
-    font-size: 10px;
-    fill: var(--text-muted);
-  }
-  .cp-dd-diagram .arrow {
-    stroke: var(--text-muted);
-    stroke-width: 1.4;
-    fill: none;
-  }
-  .cp-dd-diagram .arrow-head { fill: var(--text-muted); }
-
-  .cp-stat-panel {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    background: var(--bg);
-    box-shadow: 0 12px 32px rgba(15, 20, 25, 0.05);
-  }
-  .cp-stat-cell {
-    padding: 1.5rem 1rem;
-    text-align: center;
-    border-right: 1px solid var(--border);
-  }
-  .cp-stat-cell:last-child { border-right: none; }
-  .cp-stat-num {
-    font-size: clamp(1.6rem, 3vw + 0.5rem, 2.4rem);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--text);
-    line-height: 1.1;
-    margin: 0 0 0.4rem;
-  }
-  .cp-stat-num .unit {
-    font-size: 0.6em;
-    font-weight: 600;
-    color: var(--text-muted);
-    margin-left: 0.1em;
-  }
-  .cp-stat-label {
-    font-size: 0.78rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-    margin: 0;
-  }
-  .cp-stat-foot {
-    margin-top: 1.25rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    text-align: center;
-    font-style: italic;
-  }
-  @media (max-width: 560px) {
-    .cp-stat-panel { grid-template-columns: 1fr; }
-    .cp-stat-cell { border-right: none; border-bottom: 1px solid var(--border); }
-    .cp-stat-cell:last-child { border-bottom: none; }
-  }
-  @media (max-width: 820px) {
-    .cp-deepdive { grid-template-columns: 1fr; gap: 2rem; }
-    .cp-deepdive.reverse .cp-deepdive-text   { order: 1; }
-    .cp-deepdive.reverse .cp-deepdive-visual { order: 2; }
-  }
-
-  /* ===== Testimonials (band 8) ===== */
-  .cp-testimonials {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: clamp(4rem, 8vw, 6.5rem) 1.5rem;
-  }
-  .cp-testimonials-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-  }
-  .cp-testimonials-eyebrow {
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: center;
-    margin: 0 0 2.25rem;
-  }
-  .cp-testimonial-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.25rem;
-  }
-  .cp-testimonial-card {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 2rem 2.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    position: relative;
-    transition: border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
-  }
-  .cp-testimonial-card:hover {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-hover);
-  }
-  .cp-testimonial-card::before {
-    content: '\201C';
-    position: absolute;
-    top: 0.5rem;
-    left: 1.6rem;
-    font-family: Georgia, 'Times New Roman', serif;
-    font-size: 4.5rem;
-    line-height: 1;
-    color: var(--accent);
-    opacity: 0.16;
-    font-weight: 700;
-    pointer-events: none;
-  }
-  .cp-testimonial-quote {
-    font-size: 1.05rem;
-    line-height: 1.65;
-    color: var(--text);
-    font-weight: 500;
-    margin: 0.5rem 0 0;
-  }
-  .cp-testimonial-source {
-    border-top: 1px solid var(--border);
-    padding-top: 1.25rem;
-    margin-top: auto;
-  }
-  .cp-testimonial-source-name {
-    font-size: 0.92rem;
-    font-weight: 600;
-    color: var(--text);
-    margin: 0 0 0.25rem;
-  }
-  .cp-testimonial-source-title {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 0 0 0.95rem;
-    line-height: 1.45;
-  }
-  .cp-testimonial-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 0.88rem;
-    text-decoration: none;
-  }
-  .cp-testimonial-link::after {
-    content: '↗';
-    font-size: 0.9em;
-    transition: transform 0.15s ease;
-  }
-  .cp-testimonial-link:hover::after { transform: translate(2px, -2px); }
-  @media (max-width: 1024px) {
-    .cp-testimonial-grid { grid-template-columns: 1fr; gap: 1rem; }
-  }
-  .cp-also-referenced {
-    margin-top: 1.5rem;
-    text-align: center;
-    font-size: 0.88rem;
-    color: var(--text-muted);
-  }
-  .cp-also-referenced a {
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-  .cp-also-referenced a::after {
-    content: '↗';
-    font-size: 0.9em;
-    transition: transform 0.15s ease;
-  }
-  .cp-also-referenced a:hover::after { transform: translate(2px, -2px); }
-
-  /* ===== Closing CTA (band 9) ===== */
-  .cp-closing-cta {
-    background: var(--announce-bg);
-    border-top: 1px solid var(--border);
-    padding: clamp(2.25rem, 4vw, 3.25rem) 1.5rem;
-    text-align: center;
-  }
-  .cp-closing-cta p {
-    font-size: clamp(1.05rem, 0.4vw + 1rem, 1.3rem);
-    font-weight: 500;
-    letter-spacing: -0.012em;
-    line-height: 1.45;
-    margin: 0;
-    color: var(--text);
-  }
-  .cp-closing-cta-link {
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
-    margin-left: 0.4rem;
-    white-space: nowrap;
-  }
-  .cp-closing-cta-link::after {
-    content: ' →';
-    display: inline-block;
-    transition: transform 0.15s ease;
-  }
-  .cp-closing-cta-link:hover::after { transform: translateX(3px); }
-
-  /* ===== Footer (band 10) ===== */
-  .cp-site-footer {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    padding: clamp(3rem, 6vw, 4.5rem) 1.5rem 2rem;
-  }
-  .cp-footer-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-  }
-  .cp-footer-top {
-    display: grid;
-    grid-template-columns: 1.8fr 1fr 1fr 1fr;
-    gap: 3rem;
-    padding-bottom: 2.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .cp-footer-brand .cp-brand { margin-bottom: 0.9rem; }
   .cp-footer-tagline {
-    font-size: 0.92rem;
-    color: var(--text-muted);
-    line-height: 1.55;
-    max-width: 30ch;
+    font-size: 0.88rem;
+    color: var(--cp-text-muted);
+    max-width: 32ch;
     margin: 0;
+    line-height: 1.55;
   }
   .cp-footer-col h4 {
-    font-size: 0.78rem !important;
-    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem !important;
+    font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--text-muted);
-    margin: 0 0 1rem;
+    color: var(--cp-text-subtle);
+    margin: 0 0 0.85rem;
   }
   .cp-footer-col ul {
     list-style: none;
@@ -918,27 +1145,23 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
   }
   .cp-footer-col a {
-    color: var(--text);
-    font-size: 0.92rem;
-    text-decoration: none;
+    font-size: 0.88rem;
+    color: var(--cp-text-muted);
     transition: color 0.15s ease;
   }
-  .cp-footer-col a:hover { color: var(--accent); }
+  .cp-footer-col a:hover { color: var(--cp-accent); }
   .cp-footer-bottom {
-    padding-top: 1.75rem;
+    padding-top: 1.5rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 1rem;
-  }
-  .cp-footer-copy {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 0;
+    font-size: 0.82rem;
+    color: var(--cp-text-subtle);
   }
   .cp-footer-social {
     display: inline-flex;
@@ -949,12 +1172,17 @@
     height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 8px;
-    color: var(--text-muted);
-    transition: color 0.15s ease, background 0.15s ease;
+    border-radius: 6px;
+    color: var(--cp-text-muted);
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
   }
-  .cp-footer-social a:hover { color: var(--text); background: var(--bg); }
-  .cp-footer-social svg { width: 16px; height: 16px; }
+  .cp-footer-social a:hover {
+    color: var(--cp-accent);
+    border-color: var(--cp-border);
+    background: var(--cp-surface);
+  }
+  .cp-footer-social svg { width: 15px; height: 15px; }
   @media (max-width: 820px) {
     .cp-footer-top { grid-template-columns: 1fr 1fr; gap: 2rem; }
     .cp-footer-brand { grid-column: 1 / -1; }
@@ -962,460 +1190,885 @@
   @media (max-width: 480px) {
     .cp-footer-top { grid-template-columns: 1fr; }
   }
-
 </style>
 
+<!-- ========================================================================
+     SECTION 1: SPLIT HERO (60 / 40)
+     ======================================================================== -->
+<section class="cp-hero" aria-label="Introduction">
+  <div class="cp-container">
+    <div class="cp-hero-grid">
 
-<!-- ===== Announcement bar (band 1) ===== -->
-<div class="announce" role="region" aria-label="Announcement">
-  <div class="announce-inner">
-    <span class="announce-badge">New</span>
-    <a class="announce-link" href="/docs/how-to/starlark-probe/">Starlark probe is now available — write probes in a Python-like syntax</a>
-  </div>
-</div>
+      <div>
+        <a class="cp-pill" href="/docs/how-to/browser-probe/">
+          <span class="cp-pill-tag">New</span>
+          <span>Playwright Browser Probes &amp; Starlark Multi-Step Scripting</span>
+          <span class="cp-pill-arrow" aria-hidden="true">→</span>
+        </a>
 
-<!-- ===== Hero (band 2) ===== -->
-<section class="cp-hero">
-  <h1>Catch outages before<br/>your users do.</h1>
-  <p class="sub">
-    Open-source active monitoring. Built at Google.
-    Runs anywhere — from a Raspberry Pi to global fleets.
-  </p>
-  <div class="cp-hero-ctas">
-    <a class="cp-btn-hero-primary" href="/docs/overview/getting-started/">
-      Get started
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-        <path d="M5 12h14M13 5l7 7-7 7"/>
-      </svg>
-    </a>
-    <a class="cp-btn-hero-secondary" href="https://github.com/cloudprober/cloudprober">
-      <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 .5a11.5 11.5 0 0 0-3.63 22.42c.58.11.79-.25.79-.56v-2.02c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/>
-      </svg>
-      View on GitHub
-      <span class="cp-star-count">★ 700</span>
-    </a>
-  </div>
-</section>
+        <h1>Active monitoring built for <span class="cp-accent-text">production scale.</span></h1>
 
-<!-- ===== Trusted-by (band 3) ===== -->
-<section class="cp-trusted" aria-label="Trusted by">
-  <p class="cp-trusted-eyebrow">In production at</p>
+        <p class="cp-hero-sub">
+          A single <strong>Go binary</strong> with native <strong>Kubernetes, AWS &amp; GCP</strong> auto-discovery.
+          Run <strong>HTTP, gRPC, SQL, Starlark, Playwright, or custom probes</strong> — export to
+          <strong>Prometheus &amp; OpenTelemetry</strong> for Grafana dashboards, or fire <strong>built-in alerts</strong> directly to PagerDuty &amp; Slack.
+        </p>
 
-  <div class="cp-logo-grid">
-    <img src="/trusted-by-logos/google.svg"        alt="Google"         class="slightly-darker" />
-    <img src="/trusted-by-logos/cloudflare.svg"    alt="Cloudflare"     class="slightly-darker" />
-    <img src="/trusted-by-logos/robinhood.svg"     alt="Robinhood" />
-    <img src="/trusted-by-logos/apple.svg"         alt="Apple"          class="apple-fix" />
-    <img src="/trusted-by-logos/snowflake.svg"     alt="Snowflake"      class="darker" />
-    <img src="/trusted-by-logos/uber.svg"          alt="Uber"           class="lighter" />
-    <img src="/trusted-by-logos/doordash.svg"      alt="DoorDash"       class="darker" />
-    <img src="/trusted-by-logos/tesla.svg"         alt="Tesla" />
-    <img src="/trusted-by-logos/walmart.svg"       alt="Walmart" />
-    <img src="/trusted-by-logos/okta.svg"          alt="Okta"           class="slightly-lighter" />
-    <img src="/trusted-by-logos/gs.svg"            alt="Goldman Sachs"  class="slightly-lighter" />
-    <img src="/trusted-by-logos/jpm.svg"           alt="JPMorgan Chase" />
-    <img src="/trusted-by-logos/hostinger.svg"     alt="Hostinger" />
-    <img src="/trusted-by-logos/digitalocean.svg"  alt="DigitalOcean" />
-    <img src="/trusted-by-logos/disneyplus.svg"    alt="Disney+" />
-    <img src="/trusted-by-logos/yahoo-japan.svg"   alt="Yahoo Japan" />
-    <img src="/trusted-by-logos/crusoe.svg"        alt="Crusoe"         class="slightly-lighter" />
-    <img src="/trusted-by-logos/commbank.svg"      alt="Commonwealth Bank" class="darker" />
-  </div>
+        <div class="cp-hero-ctas">
+          <a class="cp-btn-primary" href="/docs/overview/getting-started/">
+            Run in 2 Minutes
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 5l7 7-7 7"/>
+            </svg>
+          </a>
+          <a class="cp-btn-secondary" href="https://browser-probe-demo.cloudprober.org/status" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>
+            </svg>
+            Explore Live Demo
+          </a>
+        </div>
 
-  <p class="cp-logo-list">
-    <strong>Google, Cloudflare, Robinhood, Apple, Snowflake, Uber, DoorDash, Tesla,
-    Walmart, Okta, Goldman Sachs, JPMorgan Chase, Hostinger, DigitalOcean,
-    Disney+, Yahoo Japan, Crusoe, Commonwealth Bank</strong>, and more.
-  </p>
-
-  <p class="cp-trusted-note">
-    <a href="https://hub.docker.com/r/cloudprober/cloudprober" target="_blank" rel="noopener">20M+ container pulls</a>
-  </p>
-</section>
-
-<!-- ===== Quickstart (band 4) ===== -->
-<section class="cp-quickstart" aria-label="Quickstart">
-  <div class="cp-quickstart-inner">
-
-    <div class="cp-qs-col">
-      <h2>Monitoring in under a minute.</h2>
-      <p class="cp-qs-step-label">1 &middot; Install</p>
-      <div class="cp-cmd">
-        <code id="cp-install-cmd"><span class="prompt">$ </span>curl -fsSL https://cloudprober.org/install.sh | sh</code>
-        <button class="cp-copy-btn" type="button" data-copy-target="cp-install-cmd"
-                aria-label="Copy install command">Copy</button>
+        <div class="cp-hero-meta">
+          <span>Apache 2.0</span>
+          <span class="cp-meta-sep">·</span>
+          <a href="https://hub.docker.com/r/cloudprober/cloudprober" target="_blank" rel="noopener">20M+ Docker pulls</a>
+          <span class="cp-meta-sep">·</span>
+          <a href="https://github.com/cloudprober/cloudprober" target="_blank" rel="noopener">
+            GitHub <span class="cp-star-count">★ 700+</span>
+          </a>
+        </div>
       </div>
-      <p class="cp-qs-step-label">2 &middot; Run it</p>
-      <div class="cp-cmd">
-        <code id="cp-run-cmd"><span class="prompt">$ </span>cloudprober --config_file cloudprober.cfg</code>
-        <button class="cp-copy-btn" type="button" data-copy-target="cp-run-cmd"
-                aria-label="Copy run command">Copy</button>
+
+      <!-- Right 40%: Config + Live Telemetry Preview Card -->
+      <div class="cp-telemetry-card" aria-label="Cloudprober configuration and live telemetry stream">
+        <div class="cp-tc-bar">
+          <span class="cp-tc-dots">
+            <span class="cp-live-dot" aria-hidden="true"></span>
+            cloudprober.cfg
+          </span>
+          <span class="cp-tc-badge">OTLP + /metrics :9313</span>
+        </div>
+
+        <div class="cp-tc-code">
+<pre><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"api_edge_health"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">HTTP</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span> <span class="cp-id">k8s</span> <span class="cp-pun">{</span> <span class="cp-id">services</span><span class="cp-pun">:</span> <span class="cp-str">"api-gateway"</span> <span class="cp-pun">}</span> <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"5s"</span>
+  <span class="cp-id">alert</span> <span class="cp-pun">{</span> <span class="cp-id">condition</span> <span class="cp-pun">{</span> <span class="cp-id">failures</span><span class="cp-pun">:</span> <span class="cp-num">3</span> <span class="cp-id">total</span><span class="cp-pun">:</span> <span class="cp-num">5</span> <span class="cp-pun">}</span> <span class="cp-pun">}</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+
+        <div class="cp-tc-stream">
+          <div class="cp-tc-stream-head">
+            <span>Live Probe Telemetry</span>
+            <span id="cp-stream-counter">total=14,820</span>
+          </div>
+          <div class="cp-stream-rows" id="cp-stream-rows">
+            <div class="cp-stream-row" data-base-ms="14">
+              <span class="cp-status-dot ok" aria-hidden="true"></span>
+              <span class="cp-stream-name">api_edge_health <span>us-east-1</span></span>
+              <span class="cp-stream-lat">14.2ms</span>
+              <span class="cp-stream-state ok">200 OK</span>
+            </div>
+            <div class="cp-stream-row" data-base-ms="412">
+              <span class="cp-status-dot ok" aria-hidden="true"></span>
+              <span class="cp-stream-name">checkout_playwright <span>chromium</span></span>
+              <span class="cp-stream-lat">412ms</span>
+              <span class="cp-stream-state ok">PASS</span>
+            </div>
+            <div class="cp-stream-row" data-base-ms="186">
+              <span class="cp-status-dot warn" aria-hidden="true"></span>
+              <span class="cp-stream-name">orders_grpc_mesh <span>eu-west-1</span></span>
+              <span class="cp-stream-lat">186ms</span>
+              <span class="cp-stream-state warn">P99 HIGH</span>
+            </div>
+            <div class="cp-stream-row" data-base-ms="6">
+              <span class="cp-status-dot ok" aria-hidden="true"></span>
+              <span class="cp-stream-name">postgres_primary_sql <span>rds</span></span>
+              <span class="cp-stream-lat">6.4ms</span>
+              <span class="cp-stream-state ok">OK</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <p>That's it. Probe results are live at <code>localhost:9313/status</code>,
-      and Prometheus-format metrics at <code>/metrics</code>. Single binary,
-      no agent to deploy, nothing else to stand up.</p>
-      <a class="cp-dd-link" href="/docs/overview/getting-started/">Read the getting started guide</a>
+
     </div>
-
-    <div class="cp-qs-col">
-      <p class="cp-qs-step-label">The config, in full</p>
-      <div class="cp-code-frame" aria-label="Minimal HTTP probe config">
-<pre><span class="kw">probe</span> <span class="punct">{</span>
-  <span class="id">name</span><span class="punct">:</span> <span class="str">"cloudprober_website"</span>
-  <span class="id">type</span><span class="punct">:</span> <span class="kw">HTTP</span>
-  <span class="id">targets</span> <span class="punct">{</span>
-    <span class="id">host_names</span><span class="punct">:</span> <span class="str">"cloudprober.org"</span>
-  <span class="punct">}</span>
-  <span class="id">http_probe</span> <span class="punct">{</span>
-    <span class="id">protocol</span><span class="punct">:</span> <span class="kw">HTTPS</span>
-  <span class="punct">}</span>
-  <span class="id">interval</span><span class="punct">:</span> <span class="str">"5s"</span>
-<span class="punct">}</span></pre>
-      </div>
-    </div>
-
   </div>
 </section>
 
-<!-- ===== Capabilities ===== -->
-<section class="cp-capabilities" aria-label="Cloudprober capabilities">
-  <div class="cp-capabilities-inner">
-
-    <div class="cp-cap-cards" role="tablist">
-
-      <button class="cp-cap-card" data-cap="builtin" role="tab" id="cap-tab-builtin"
-              aria-controls="cap-panel-builtin" aria-selected="true" tabindex="0">
-        <div class="cp-cap-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3"  y="3"  width="7" height="7" rx="1"/>
-            <rect x="14" y="3"  width="7" height="7" rx="1"/>
-            <rect x="3"  y="14" width="7" height="7" rx="1"/>
-            <rect x="14" y="14" width="7" height="7" rx="1"/>
-          </svg>
-        </div>
-        <div class="cp-cap-card-title">Built-in Probes</div>
-        <div class="cp-cap-card-sub">HTTP · gRPC · Browser · Script · DNS · PING · TCP · UDP</div>
-      </button>
-
-      <button class="cp-cap-card" data-cap="custom" role="tab" id="cap-tab-custom"
-              aria-controls="cap-panel-custom" aria-selected="false" tabindex="-1">
-        <div class="cp-cap-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="16 18 22 12 16 6"/>
-            <polyline points="8 6 2 12 8 18"/>
-          </svg>
-        </div>
-        <div class="cp-cap-card-title">Custom Probes &amp; Extensibility</div>
-        <div class="cp-cap-card-sub">External · Starlark · Go extensions</div>
-      </button>
-
-      <button class="cp-cap-card" data-cap="output" role="tab" id="cap-tab-output"
-              aria-controls="cap-panel-output" aria-selected="false" tabindex="-1">
-        <div class="cp-cap-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 11a9 9 0 0 1 9 9"/>
-            <path d="M4 4a16 16 0 0 1 16 16"/>
-            <circle cx="5" cy="19" r="1.5" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="cp-cap-card-title">Observability, Alerts &amp; Status</div>
-        <div class="cp-cap-card-sub">Prometheus · Datadog · PagerDuty · status board</div>
-      </button>
-
-      <button class="cp-cap-card" data-cap="templates" role="tab" id="cap-tab-templates"
-              aria-controls="cap-panel-templates" aria-selected="false" tabindex="-1">
-        <div class="cp-cap-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="3" width="16" height="18" rx="2"/>
-            <line x1="8"  y1="8"  x2="16" y2="8"/>
-            <line x1="8"  y1="12" x2="16" y2="12"/>
-            <line x1="8"  y1="16" x2="12" y2="16"/>
-          </svg>
-        </div>
-        <div class="cp-cap-card-title">Dynamic Templated Configs</div>
-        <div class="cp-cap-card-sub">Auto-discovery · Go templates</div>
-      </button>
-
+<!-- ========================================================================
+     SECTION 2: ARCHITECTURAL PROOF STRIP + IN PRODUCTION LOGOS
+     ======================================================================== -->
+<section class="cp-proof-strip" aria-label="Architectural highlights">
+  <div class="cp-container" style="padding: 0;">
+    <div class="cp-proof-grid">
+      <div class="cp-proof-item">
+        <p class="cp-proof-metric">Google-born</p>
+        <p class="cp-proof-title">Battle-tested at global scale</p>
+        <p class="cp-proof-desc">Originated at Google SRE. Trusted by thousands of teams worldwide — from startups to Fortune 500 fleets (up to ~1.8M sites/instance).</p>
+      </div>
+      <div class="cp-proof-item">
+        <p class="cp-proof-metric">10k+ probes/s</p>
+        <p class="cp-proof-title">Single static Go binary</p>
+        <p class="cp-proof-desc">Goroutine-per-probe execution with &lt;1ms scheduling overhead. Built-in probes plus custom External binaries &amp; Go extensions.</p>
+      </div>
+      <div class="cp-proof-item">
+        <p class="cp-proof-metric">K8s · AWS · GCP</p>
+        <p class="cp-proof-title">Native auto-discovery</p>
+        <p class="cp-proof-desc">Continuously resolves Pods, Services, Ingresses, EC2, GCE, and RDS targets — no brittle static endpoint lists.</p>
+      </div>
+      <div class="cp-proof-item">
+        <p class="cp-proof-metric">Prom · OTel · Alerts</p>
+        <p class="cp-proof-title">Open telemetry &amp; built-in alerts</p>
+        <p class="cp-proof-desc">Exports to Prometheus, OpenTelemetry, Datadog &amp; Cloud Monitoring for Grafana — plus built-in PagerDuty, Slack &amp; webhook alerting.</p>
+      </div>
     </div>
-
-    <div class="cp-cap-panels">
-
-      <div class="cp-cap-panel" data-cap="builtin" data-active="true"
-           id="cap-panel-builtin" role="tabpanel" aria-labelledby="cap-tab-builtin">
-        <h3>Built-in Probes</h3>
-        <p>Probe every layer of your stack with built-ins. <strong>HTTP</strong>, <strong>gRPC</strong>, <strong>Browser</strong>, and <strong>Starlark Script</strong> probes test the surface your users actually touch — including full headless-browser checks that drive multi-step user flows. <strong>DNS</strong>, <strong>PING</strong>, <strong>TCP</strong>, and <strong>UDP</strong> probes verify the network underneath — name resolution, packet loss, connection refused, byte-level transport issues.</p>
-        <p>All built-ins share the same scheduling, target discovery, validators, and surfacers. Mix them in one config to monitor an application end-to-end — from DNS resolution, through the TCP handshake, to the HTTP response body.</p>
-        <a class="cp-dd-link" href="/docs/overview/probe/">See all probe types</a>
-        &nbsp;&nbsp;
-        <a class="cp-dd-link" href="https://browser-probe-demo.cloudprober.org/status" target="_blank" rel="noopener">See the Browser Probe demo</a>
-      </div>
-
-      <div class="cp-cap-panel" data-cap="custom"
-           id="cap-panel-custom" role="tabpanel" aria-labelledby="cap-tab-custom">
-        <h3>Custom Probes &amp; Extensibility</h3>
-        <p>When the built-ins don't fit, three escape hatches at increasing depth: shell out to any binary (<strong>External</strong>), run inline logic in <strong>Starlark Script</strong>, or compile a Go <strong>Extension</strong> into a private build.</p>
-        <a class="cp-dd-link" href="/docs/how-to/extensions/">Read the extensibility guide</a>
-      </div>
-
-      <div class="cp-cap-panel" data-cap="output"
-           id="cap-panel-output" role="tabpanel" aria-labelledby="cap-tab-output">
-        <h3>Observability, Alerts &amp; Status</h3>
-        <p><strong>Surfacers</strong> ship metrics where you already look: Prometheus, Datadog, CloudWatch, Google Cloud Monitoring, PostgreSQL, Pub/Sub, OpenTelemetry, plain stdout. <strong>Alert rules</strong> fire on failures, SLO breaches, or custom thresholds, delivering through PagerDuty, OpsGenie, Slack, email, or webhook.</p>
-        <p>A built-in <strong>status dashboard</strong> shows live probe state per target — worth having when the observability stack you'd normally check is itself the thing that's down.</p>
-        <a class="cp-dd-link" href="/docs/surfacers/overview/">Browse surfacers and alerts</a>
-      </div>
-
-      <div class="cp-cap-panel" data-cap="templates"
-           id="cap-panel-templates" role="tabpanel" aria-labelledby="cap-tab-templates">
-        <h3>Dynamic Templated Configs</h3>
-        <p>Stop hand-writing thousands of probe definitions. Targets are discovered automatically — from <strong>Kubernetes</strong>, <strong>GCE</strong>, file-based lists, or any service you plug in — and probes are generated from templated configs.</p>
-        <p>Add a new region, a new service, or a new endpoint, and cloudprober picks it up on its next reload. Templates use Go text/template, with target metadata as variables, so a single probe block can adapt across hundreds of endpoints.</p>
-        <a class="cp-dd-link" href="/docs/config/">Read the config guide</a>
-      </div>
-
-    </div>
-
   </div>
 </section>
 
-<!-- ===== Deep-dive bands ===== -->
-<section class="cp-deepdive-section" aria-label="Deep dives">
-
-  <div class="cp-deepdive">
-    <div class="cp-deepdive-text">
-      <h2>One binary. Thousands of probes.</h2>
-      <p>Cloudprober runs as a single Go process. Each probe is a goroutine — thousands run concurrently with sub-millisecond scheduling overhead, sharing one in-memory metrics pipeline.</p>
-      <p>Stop running an agent per region, per cluster, or per service. One cloudprober instance handles probing for an entire fleet on a single CPU core. Less ops surface. Less infrastructure to maintain. Less to break.</p>
-      <a class="cp-dd-link" href="/docs/">See the architecture</a>
+<section class="cp-logos-band" aria-label="Organizations running Cloudprober">
+  <div class="cp-container">
+    <p class="cp-logos-eyebrow">In production at</p>
+    <div class="cp-logo-grid">
+      <img src="/trusted-by-logos/google.svg"        alt="Google"            class="slightly-darker" />
+      <img src="/trusted-by-logos/cloudflare.svg"    alt="Cloudflare"        class="slightly-darker" />
+      <img src="/trusted-by-logos/robinhood.svg"     alt="Robinhood" />
+      <img src="/trusted-by-logos/apple.svg"         alt="Apple"             class="apple-fix" />
+      <img src="/trusted-by-logos/snowflake.svg"     alt="Snowflake"         class="darker" />
+      <img src="/trusted-by-logos/uber.svg"          alt="Uber"              class="lighter" />
+      <img src="/trusted-by-logos/doordash.svg"      alt="DoorDash"          class="darker" />
+      <img src="/trusted-by-logos/tesla.svg"         alt="Tesla" />
+      <img src="/trusted-by-logos/walmart.svg"       alt="Walmart" />
+      <img src="/trusted-by-logos/okta.svg"          alt="Okta"              class="slightly-lighter" />
+      <img src="/trusted-by-logos/gs.svg"            alt="Goldman Sachs"     class="slightly-lighter" />
+      <img src="/trusted-by-logos/jpm.svg"           alt="JPMorgan Chase" />
+      <img src="/trusted-by-logos/hostinger.svg"     alt="Hostinger" />
+      <img src="/trusted-by-logos/digitalocean.svg"  alt="DigitalOcean" />
+      <img src="/trusted-by-logos/disneyplus.svg"    alt="Disney+" />
+      <img src="/trusted-by-logos/yahoo-japan.svg"   alt="Yahoo Japan" />
+      <img src="/trusted-by-logos/crusoe.svg"        alt="Crusoe"            class="slightly-lighter" />
+      <img src="/trusted-by-logos/commbank.svg"      alt="Commonwealth Bank" class="darker" />
     </div>
-    <div class="cp-deepdive-visual">
-      <div class="cp-stat-panel" role="group" aria-label="Scale numbers">
-        <div class="cp-stat-cell">
-          <p class="cp-stat-num">1<span class="unit"> process</span></p>
-          <p class="cp-stat-label">single Go binary, no agent fleet</p>
-        </div>
-        <div class="cp-stat-cell">
-          <p class="cp-stat-num">10k<span class="unit">+ /sec</span></p>
-          <p class="cp-stat-label">probes per core, typical workload</p>
-        </div>
-        <div class="cp-stat-cell">
-          <p class="cp-stat-num">&lt;1<span class="unit"> ms</span></p>
-          <p class="cp-stat-label">scheduling overhead per probe</p>
-        </div>
-      </div>
-      <p class="cp-stat-foot">Goroutine per probe. One in-memory pipeline. No JVM, no Python, no sidecar.</p>
-    </div>
-  </div>
-
-  <div class="cp-deepdive reverse">
-    <div class="cp-deepdive-text">
-      <h2>Check the flow, not just the endpoint.</h2>
-      <p>A 200 from your login page doesn't mean anyone can log in. This probe signs in, keeps the session cookie, loads the cart, and asserts on what came back — the actual journey, checked every interval.</p>
-      <p>It's Starlark, a Python-like language that runs inline in your config. Edit the script, reload, done: no plugin to compile, no binary to rebuild, no separate test runner to keep in sync.</p>
-      <a class="cp-dd-link" href="/docs/how-to/starlark-probe/">Write a Starlark probe</a>
-    </div>
-    <div class="cp-deepdive-visual">
-      <div class="cp-code-frame" aria-label="Starlark Script probe example">
-<pre><span class="kw">probe</span> <span class="punct">{</span>
-  <span class="id">name</span><span class="punct">:</span> <span class="str">"checkout_flow"</span>
-  <span class="id">type</span><span class="punct">:</span> <span class="kw">SCRIPT</span>
-  <span class="id">script_probe</span> <span class="punct">{</span>
-    <span class="id">starlark</span><span class="punct">:</span> <span class="str">"""</span>
-<span class="cmt"># Multi-step probe, no rebuild required</span>
-<span class="kw">def</span> probe(target)<span class="punct">:</span>
-    r <span class="punct">=</span> http.get(<span class="str">"https://%s/login"</span> <span class="punct">%</span> target)
-    assert.http_status(r, <span class="num">200</span>)
-
-    r <span class="punct">=</span> http.post(
-        <span class="str">"https://%s/login"</span> <span class="punct">%</span> target,
-        data <span class="punct">=</span> {<span class="str">"user"</span><span class="punct">:</span> <span class="str">"test"</span>},
-    )
-    cookies <span class="punct">=</span> r.cookies
-
-    r <span class="punct">=</span> http.get(
-        <span class="str">"https://%s/checkout"</span> <span class="punct">%</span> target,
-        cookies <span class="punct">=</span> cookies,
-    )
-    assert.contains(r.body, <span class="str">"Your Cart"</span>)
-<span class="str">"""</span>
-  <span class="punct">}</span>
-<span class="punct">}</span></pre>
-      </div>
-    </div>
-  </div>
-
-  <div class="cp-deepdive">
-    <div class="cp-deepdive-text">
-      <h2>The whole stack, no glue.</h2>
-      <p>Most synthetic monitoring setups are three or four moving parts you wire together yourself: a prober, a scrape target, an alertmanager, a dashboard. Cloudprober is one binary and one config, with all of it already connected.</p>
-      <p>Inside, they're still separate stages, each doing one job — so any of them can be swapped out or switched off without disturbing the rest. Point it at <strong>Prometheus</strong>, <strong>Grafana</strong>, or <strong>PagerDuty</strong> if you already run them — or run nothing else at all and use the built-in status page. Either way the setup grows from one VM to multi-region without swapping in a "real" tool later.</p>
-    </div>
-    <div class="cp-deepdive-visual">
-      <svg class="cp-dd-diagram" viewBox="0 0 480 300" role="img" aria-label="Cloudprober's layers -- targets, probes, validators, surfacers and alerts -- each a separate stage inside a single binary">
-        <rect class="node-accent" x="10" y="10" width="460" height="248" rx="14"/>
-        <text class="label-big" x="240" y="36" text-anchor="middle">cloudprober</text>
-        <text class="sub-small" x="240" y="51" text-anchor="middle">one binary &#183; one config</text>
-        <rect class="inner-pill" x="36" y="64" width="414" height="28" rx="6"/>
-        <text class="label" x="48" y="83">targets</text>
-        <text class="sub" x="132" y="83">Kubernetes · GCE · file · RDS</text>
-        <path class="arrow" d="M 240 92 L 240 102"/>
-        <polygon class="arrow-head" points="240,102 236,98 244,98"/>
-        <rect class="inner-pill" x="36" y="102" width="414" height="28" rx="6"/>
-        <text class="label" x="48" y="121">probes</text>
-        <text class="sub" x="132" y="121">HTTP · gRPC · Browser · DNS · PING · TCP · UDP</text>
-        <path class="arrow" d="M 240 130 L 240 140"/>
-        <polygon class="arrow-head" points="240,140 236,136 244,136"/>
-        <rect class="inner-pill" x="36" y="140" width="414" height="28" rx="6"/>
-        <text class="label" x="48" y="159">validators</text>
-        <text class="sub" x="132" y="159">HTTP status · regex · JSON · DNS</text>
-        <path class="arrow" d="M 240 168 L 240 178"/>
-        <polygon class="arrow-head" points="240,178 236,174 244,174"/>
-        <rect class="inner-pill" x="36" y="178" width="414" height="28" rx="6"/>
-        <text class="label" x="48" y="197">surfacers</text>
-        <text class="sub" x="132" y="197">Prometheus · OpenTelemetry · Datadog · status page</text>
-        <path class="arrow" d="M 240 206 L 240 216"/>
-        <polygon class="arrow-head" points="240,216 236,212 244,212"/>
-        <rect class="inner-pill" x="36" y="216" width="414" height="28" rx="6"/>
-        <text class="label" x="48" y="235">alerts</text>
-        <text class="sub" x="132" y="235">PagerDuty · Opsgenie · Slack · email · webhook</text>
-        <text class="sub-small" x="240" y="284" text-anchor="middle">each stage is swappable, and any of them can be switched off</text>
-      </svg>
-    </div>
-  </div>
-
-</section>
-
-<!-- ===== Testimonials (band 8) ===== -->
-<section class="cp-testimonials" aria-label="Stories from production">
-  <div class="cp-testimonials-inner">
-    <p class="cp-testimonials-eyebrow">Stories from production</p>
-
-    <div class="cp-testimonial-grid">
-
-      <article class="cp-testimonial-card">
-        <p class="cp-testimonial-quote">We overhauled Snowflake's monitoring at the network level and built our new monitoring stack on Cloudprober, which has since been adopted company-wide.</p>
-        <div class="cp-testimonial-source">
-          <p class="cp-testimonial-source-name">Snowflake Engineering</p>
-          <p class="cp-testimonial-source-title">A Deep Dive into Envoy at Snowflake · Apr 2025</p>
-          <a class="cp-testimonial-link" href="https://www.snowflake.com/en/blog/engineering/deep-dive-envoy-snowflake/" target="_blank" rel="noopener">Read the post</a>
-        </div>
-      </article>
-
-      <article class="cp-testimonial-card">
-        <p class="cp-testimonial-quote">Cloudprober does an excellent job running probes to determine the health of a system.</p>
-        <div class="cp-testimonial-source">
-          <p class="cp-testimonial-source-name">DoorDash Engineering</p>
-          <p class="cp-testimonial-source-title">Using Active Probing to Detect Infrastructure Failures · Jan 2021</p>
-          <a class="cp-testimonial-link" href="https://careersatdoordash.com/blog/infra-prober-active-infrastructure-monitor/" target="_blank" rel="noopener">Read the post</a>
-        </div>
-      </article>
-
-      <article class="cp-testimonial-card">
-        <p class="cp-testimonial-quote">Cloudprober only does one thing — launches and measures probes. The workflow is designed to be simple and lightweight to keep resource usage low.</p>
-        <div class="cp-testimonial-source">
-          <p class="cp-testimonial-source-name">Hostinger Engineering</p>
-          <p class="cp-testimonial-source-title">Cloudprober Explained: The Way We Use It · Sep 2021 &nbsp;·&nbsp; ~1.8M sites from a single instance</p>
-          <a class="cp-testimonial-link" href="https://www.hostinger.com/blog/cloudprober-explained-the-way-we-use-it-at-hostinger" target="_blank" rel="noopener">Read the post</a>
-        </div>
-      </article>
-
-    </div>
-
-    <p class="cp-also-referenced">
-      Also referenced in
-      <a href="https://blog.cloudflare.com/safe-change-at-any-scale/" target="_blank" rel="noopener">Cloudflare — Scaling with safety (May 2025)</a>
+    <p class="cp-logo-list-mobile">
+      <strong>Google, Cloudflare, Robinhood, Apple, Snowflake, Uber, DoorDash, Tesla,
+      Walmart, Okta, Goldman Sachs, JPMorgan Chase, Hostinger, DigitalOcean,
+      Disney+, Yahoo Japan, Crusoe, Commonwealth Bank</strong>, and more.
     </p>
   </div>
 </section>
 
-<!-- ===== Closing CTA (band 9) ===== -->
-<section class="cp-closing-cta" aria-label="Get started">
-  <p>
-    Start detecting failures before your users do.
-    <a class="cp-closing-cta-link" href="/docs/overview/getting-started/">Get started</a>
-  </p>
+<!-- ========================================================================
+     SECTION 3: INTERACTIVE PROBE SWITCHER
+     ======================================================================== -->
+<section class="cp-section cp-section-alt" id="probes" aria-label="Interactive Probe Switcher">
+  <div class="cp-container">
+    <div class="cp-section-head">
+      <p class="cp-eyebrow">Built-in Probe Types</p>
+      <h2>One config syntax. Every layer of your stack.</h2>
+      <p>Switch between probe types to inspect minimal <code>cloudprober.cfg</code> definitions alongside the real Prometheus &amp; OpenTelemetry output they emit.</p>
+    </div>
+
+    <div class="cp-probe-tabs" role="tablist" aria-label="Probe types">
+      <button class="cp-probe-tab" role="tab" id="tab-http" aria-controls="panel-http" aria-selected="true" data-probe="http">
+        HTTP / API <span class="cp-tab-tag">HTTP</span>
+      </button>
+      <button class="cp-probe-tab" role="tab" id="tab-browser" aria-controls="panel-browser" aria-selected="false" tabindex="-1" data-probe="browser">
+        Browser (Playwright) <span class="cp-tab-tag">BROWSER</span>
+      </button>
+      <button class="cp-probe-tab" role="tab" id="tab-starlark" aria-controls="panel-starlark" aria-selected="false" tabindex="-1" data-probe="starlark">
+        Multi-Step (Starlark) <span class="cp-tab-tag">STARLARK</span>
+      </button>
+      <button class="cp-probe-tab" role="tab" id="tab-grpc" aria-controls="panel-grpc" aria-selected="false" tabindex="-1" data-probe="grpc">
+        gRPC <span class="cp-tab-tag">GRPC</span>
+      </button>
+      <button class="cp-probe-tab" role="tab" id="tab-sql" aria-controls="panel-sql" aria-selected="false" tabindex="-1" data-probe="sql">
+        SQL <span class="cp-tab-tag">SQL</span>
+      </button>
+      <button class="cp-probe-tab" role="tab" id="tab-custom" aria-controls="panel-custom" aria-selected="false" tabindex="-1" data-probe="custom">
+        Custom (External / Go) <span class="cp-tab-tag">EXTERNAL</span>
+      </button>
+    </div>
+
+    <!-- Panel 1: HTTP / API -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-http" aria-labelledby="tab-http" data-probe="http" data-active="true">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg · HTTP / API</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-http">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-http"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"payments_api"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">HTTP</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span>
+    <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"api.example.com"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">http_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">protocol</span><span class="cp-pun">:</span> <span class="cp-kw">HTTPS</span>
+    <span class="cp-id">relative_url</span><span class="cp-pun">:</span> <span class="cp-str">"/v1/health"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">validator</span> <span class="cp-pun">{</span>
+    <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"status_2xx"</span>
+    <span class="cp-id">http_validator</span> <span class="cp-pun">{</span> <span class="cp-id">success_status_codes</span><span class="cp-pun">:</span> <span class="cp-str">"200-299"</span> <span class="cp-pun">}</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"5s"</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>Prometheus /metrics Output</span>
+          <span style="color: var(--cp-ok);">● 200 OK · 14.2ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># Exported at :9313/metrics or via OTel OTLP</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"payments_api"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"api.example.com"</span>,<span class="cp-pun">...</span>} <span class="cp-num">4820</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">4819</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">68444000</span>
+<span class="cp-lbl">resp_code</span>{<span class="cp-pun">...</span>,<span class="cp-id">code</span>=<span class="cp-str">"200"</span>} <span class="cp-num">4819</span>
+<span class="cp-lbl">validation_failure</span>{<span class="cp-pun">...</span>,<span class="cp-id">validator</span>=<span class="cp-str">"status_2xx"</span>} <span class="cp-num">1</span>
+<span class="cp-cmt"># All lines also carry ptype="http"</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Supports OAuth2, mTLS, custom headers, and regex/JSON validators.</span>
+          <a class="cp-inline-link" href="/docs/config/latest/probes/#cloudprober_probes_http_ProbeConf">HTTP Probe Docs →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 2: Browser (Playwright) -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-browser" aria-labelledby="tab-browser" data-probe="browser">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg · Browser (Playwright)</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-browser">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-browser"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"website_e2e"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">BROWSER</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span>
+    <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"app.example.com"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"60s"</span>
+  <span class="cp-id">timeout</span><span class="cp-pun">:</span> <span class="cp-str">"30s"</span>
+  <span class="cp-id">browser_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">test_spec</span><span class="cp-pun">:</span> <span class="cp-str">"checkout.spec.ts"</span>
+    <span class="cp-id">test_dir</span><span class="cp-pun">:</span> <span class="cp-str">"/tests"</span>
+    <span class="cp-id">retries</span><span class="cp-pun">:</span> <span class="cp-num">1</span>
+    <span class="cp-id">save_trace</span><span class="cp-pun">:</span> <span class="cp-kw">ON_FIRST_RETRY</span>
+    <span class="cp-id">test_metrics_options</span> <span class="cp-pun">{</span> <span class="cp-id">enable_step_metrics</span><span class="cp-pun">:</span> <span class="cp-kw">true</span> <span class="cp-pun">}</span>
+  <span class="cp-pun">}</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>Per-Test &amp; Step Metrics + Traces</span>
+          <span style="color: var(--cp-ok);">● PASS · 412ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># Standard + per-test &amp; step metrics</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"website_e2e"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"app.example.com"</span>,<span class="cp-pun">...</span>} <span class="cp-num">142</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">142</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">58504000</span>
+<span class="cp-lbl">test_status</span>{<span class="cp-pun">...</span>,<span class="cp-id">test</span>=<span class="cp-str">"checkout"</span>,<span class="cp-id">status</span>=<span class="cp-str">"passed"</span>} <span class="cp-num">142</span>
+<span class="cp-lbl">test_step_latency</span>{<span class="cp-pun">...</span>,<span class="cp-id">step</span>=<span class="cp-str">"add_to_cart"</span>} <span class="cp-num">184200</span>
+
+<span class="cp-cmt"># Built-in /artifacts UI parses Playwright traces,</span>
+<span class="cp-cmt"># screenshots &amp; reports (+ S3/GCS/Azure upload)</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Built-in <code>/artifacts</code> trace viewer UI · <code>cloudprober:latest-pw</code></span>
+          <a class="cp-inline-link" href="https://browser-probe-demo.cloudprober.org/artifacts/website_e2e/" target="_blank" rel="noopener">Live Browser Probe Demo ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 3: Multi-Step (Starlark) -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-starlark" aria-labelledby="tab-starlark" data-probe="starlark">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg + trading_api.star</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-starlark">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-starlark"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"trading_api"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">STARLARK</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span> <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"api.internal:8080"</span> <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"10s"</span>
+  <span class="cp-id">starlark_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">source</span><span class="cp-pun">:</span> <span class="cp-str">"""
+def probe(target):
+    base = "https://%s" % target.name
+    r = http.post(base + "/auth/token", json={"user": "probe"})
+    assert.http_status(r, 200)
+    hdr = {"Authorization": "Bearer " + r.json()["token"]}
+    r = http.get(base + "/v1/orders", headers=hdr)
+    assert.http_status(r, 200)
+    print_metric("open_orders %d" % len(r.json()["orders"]))
+"""</span>
+  <span class="cp-pun">}</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>In-Process Sandboxed Execution</span>
+          <span style="color: var(--cp-ok);">● OK · 38.5ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># Runs in-process inside the Go binary</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"trading_api"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"api.internal:8080"</span>,<span class="cp-pun">...</span>} <span class="cp-num">8640</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">8640</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">332640000</span>
+
+<span class="cp-cmt"># Custom metric emitted via print_metric()</span>
+<span class="cp-lbl">open_orders</span>{<span class="cp-id">probe</span>=<span class="cp-str">"trading_api"</span>,<span class="cp-pun">...</span>} <span class="cp-num">42</span>
+<span class="cp-cmt"># All lines also carry ptype="starlark"</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Chain auth, JSON parsing, assertions &amp; custom metrics inline.</span>
+          <a class="cp-inline-link" href="/docs/how-to/starlark-probe/">Starlark Probe Guide →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 4: gRPC -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-grpc" aria-labelledby="tab-grpc" data-probe="grpc">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg · gRPC</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-grpc">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-grpc"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"orders_grpc"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">GRPC</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span>
+    <span class="cp-id">k8s</span> <span class="cp-pun">{</span> <span class="cp-id">services</span><span class="cp-pun">:</span> <span class="cp-str">"orders-svc"</span> <span class="cp-pun">}</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">grpc_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">method</span><span class="cp-pun">:</span> <span class="cp-kw">GENERIC</span>
+    <span class="cp-id">request</span> <span class="cp-pun">{</span>
+      <span class="cp-id">call_service_method</span><span class="cp-pun">:</span> <span class="cp-str">"orders.v1.OrderService.Health"</span>
+      <span class="cp-id">body</span><span class="cp-pun">:</span> <span class="cp-str">"{}"</span>
+    <span class="cp-pun">}</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"5s"</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>gRPC Reflection &amp; Health Metrics</span>
+          <span style="color: var(--cp-warn);">● P99 186ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># gRPC Health, ECHO &amp; generic reflection</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"orders_grpc"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"orders-svc"</span>,<span class="cp-pun">...</span>} <span class="cp-num">12400</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">12398</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">2306400000</span>
+<span class="cp-lbl">connecterrors</span>{<span class="cp-pun">...</span>} <span class="cp-num">2</span>
+<span class="cp-cmt"># All lines also carry ptype="grpc"</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Native ALTS, TLS/mTLS, OAuth, and per-RPC latency histograms.</span>
+          <a class="cp-inline-link" href="/docs/config/latest/probes/#cloudprober_probes_grpc_ProbeConf">gRPC Probe Docs →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 5: SQL -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-sql" aria-labelledby="tab-sql" data-probe="sql">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg · SQL</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-sql">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-sql"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"pg_primary"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">SQL</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span>
+    <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"pg-primary:5432"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"10s"</span>
+  <span class="cp-id">sql_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">flavor</span><span class="cp-pun">:</span> <span class="cp-kw">POSTGRES</span>
+    <span class="cp-id">user</span><span class="cp-pun">:</span> <span class="cp-str">"prober"</span>
+    <span class="cp-id">password</span><span class="cp-pun">:</span> <span class="cp-str">"&#123;&#123;envSecret \"DB_PASSWORD\"&#125;&#125;"</span>
+    <span class="cp-id">database</span><span class="cp-pun">:</span> <span class="cp-str">"app"</span>
+    <span class="cp-id">query</span><span class="cp-pun">:</span> <span class="cp-str">"SELECT 1"</span>
+  <span class="cp-pun">}</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>Connect + Auth + Query Telemetry</span>
+          <span style="color: var(--cp-ok);">● OK · 6.4ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># Full TCP + TLS + auth + query latency</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"pg_primary"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"pg-primary:5432"</span>,<span class="cp-pun">...</span>} <span class="cp-num">3600</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">3600</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">23040000</span>
+
+<span class="cp-cmt"># Also exports query rows directly as metrics</span>
+<span class="cp-cmt"># All lines also carry ptype="sql"</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Supports PostgreSQL &amp; MySQL with secret injection and validators.</span>
+          <a class="cp-inline-link" href="/docs/config/latest/probes/">Probe Config Reference →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 6: Custom (External / Go Extensions) -->
+    <div class="cp-probe-panel" role="tabpanel" id="panel-custom" aria-labelledby="tab-custom" data-probe="custom">
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>cloudprober.cfg · Custom External Probe</span>
+          <button class="cp-copy-btn" type="button" data-copy-target="code-custom">Copy</button>
+        </div>
+        <div class="cp-code-body">
+<pre id="code-custom"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
+  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"redis_check"</span>
+  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">EXTERNAL</span>
+  <span class="cp-id">targets</span> <span class="cp-pun">{</span>
+    <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"redis:6379"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">external_probe</span> <span class="cp-pun">{</span>
+    <span class="cp-id">mode</span><span class="cp-pun">:</span> <span class="cp-kw">ONCE</span>
+    <span class="cp-id">command</span><span class="cp-pun">:</span> <span class="cp-str">"/probes/redis_probe -host=@address@ -port=@port@"</span>
+  <span class="cp-pun">}</span>
+  <span class="cp-id">alert</span> <span class="cp-pun">{</span> <span class="cp-id">condition</span> <span class="cp-pun">{</span> <span class="cp-id">failures</span><span class="cp-pun">:</span> <span class="cp-num">2</span> <span class="cp-id">total</span><span class="cp-pun">:</span> <span class="cp-num">3</span> <span class="cp-pun">}</span> <span class="cp-pun">}</span>
+  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"10s"</span>
+<span class="cp-pun">}</span></pre>
+        </div>
+      </div>
+      <div class="cp-code-card">
+        <div class="cp-code-head">
+          <span>Custom stdout Metrics + Native Alerting</span>
+          <span style="color: var(--cp-ok);">● EXIT 0 · 24.8ms</span>
+        </div>
+        <div class="cp-code-body">
+<pre><span class="cp-cmt"># Any binary/script — stdout lines become metrics</span>
+<span class="cp-lbl">total</span>{<span class="cp-id">probe</span>=<span class="cp-str">"redis_check"</span>,<span class="cp-id">dst</span>=<span class="cp-str">"redis:6379"</span>,<span class="cp-pun">...</span>} <span class="cp-num">2400</span>
+<span class="cp-lbl">success</span>{<span class="cp-pun">...</span>} <span class="cp-num">2400</span>
+<span class="cp-lbl">latency</span>{<span class="cp-pun">...</span>} <span class="cp-num">59520000</span>
+
+<span class="cp-cmt"># Custom stdout metrics (or Go extensions)</span>
+<span class="cp-lbl">op_latency_ms</span>{<span class="cp-pun">...</span>,<span class="cp-id">op</span>=<span class="cp-str">"set"</span>} <span class="cp-num">22.65</span>
+<span class="cp-lbl">op_latency_ms</span>{<span class="cp-pun">...</span>,<span class="cp-id">op</span>=<span class="cp-str">"get"</span>} <span class="cp-num">2.17</span></pre>
+        </div>
+        <div class="cp-output-foot">
+          <span>Run any binary (<code>EXTERNAL</code>) or embed custom Go probes.</span>
+          <span style="display:inline-flex; gap:0.85rem;">
+            <a class="cp-inline-link" href="/docs/how-to/external-probe/">External Probe →</a>
+            <a class="cp-inline-link" href="/docs/how-to/extensions/">Go Extensions →</a>
+          </span>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </section>
 
-<!-- ===== Footer (band 10) ===== -->
-<footer class="cp-site-footer">
-  <div class="cp-footer-inner">
+<!-- ========================================================================
+     SECTION 4: INTERACTIVE SVG ARCHITECTURE DIAGRAM
+     ======================================================================== -->
+<section class="cp-section" id="architecture" aria-label="Architecture and Telemetry Flow">
+  <div class="cp-container">
+    <div class="cp-section-head">
+      <p class="cp-eyebrow">Telemetry Data Flow</p>
+      <h2>Clean pipeline. Zero vendor lock-in.</h2>
+      <p>Cloudprober discovers targets, schedules probes, validates responses, and exports via surfacers to <strong>Prometheus</strong>, <strong>OpenTelemetry</strong>, Datadog, or Cloud Monitoring — which then feed <strong>Grafana</strong> dashboards and alerting.</p>
+    </div>
 
+    <div class="cp-arch-card">
+      <div class="cp-arch-controls" role="group" aria-label="Inspect architecture stage">
+        <button class="cp-arch-btn" type="button" data-stage="targets" aria-pressed="false">1. Targets</button>
+        <button class="cp-arch-btn" type="button" data-stage="engine" aria-pressed="true">2. Cloudprober Engine</button>
+        <button class="cp-arch-btn" type="button" data-stage="surfacers" aria-pressed="false">3. Surfacers (Prom / OTel)</button>
+        <button class="cp-arch-btn" type="button" data-stage="grafana" aria-pressed="false">4. Grafana &amp; Alerting</button>
+      </div>
+
+      <div class="cp-arch-svg-wrap">
+        <svg class="cp-arch-svg" viewBox="0 0 1040 310" role="img" aria-label="Architecture diagram: Targets feed Cloudprober Engine, which exports via Surfacers to Prometheus, OpenTelemetry, Datadog, and Cloud Monitoring, which feed Grafana dashboards and alerting.">
+          <defs>
+            <marker id="cp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#00BCCF"/>
+            </marker>
+          </defs>
+
+          <!-- Flow lines: Targets -> Engine -->
+          <path class="flow-line" d="M 205 155 L 258 155"/>
+          <path class="flow-pulse" d="M 205 155 L 258 155" marker-end="url(#cp-arrow)"/>
+
+          <!-- Flow lines: Engine -> Surfacers (4 paths) -->
+          <path class="flow-line" d="M 520 155 C 555 155, 550 74, 585 74"/>
+          <path class="flow-pulse" d="M 520 155 C 555 155, 550 74, 585 74" marker-end="url(#cp-arrow)"/>
+
+          <path class="flow-line" d="M 520 155 C 555 155, 550 130, 585 130"/>
+          <path class="flow-pulse" d="M 520 155 C 555 155, 550 130, 585 130" marker-end="url(#cp-arrow)"/>
+
+          <path class="flow-line" d="M 520 155 C 555 155, 550 186, 585 186"/>
+          <path class="flow-pulse" d="M 520 155 C 555 155, 550 186, 585 186" marker-end="url(#cp-arrow)"/>
+
+          <path class="flow-line" d="M 520 155 C 555 155, 550 242, 585 242"/>
+          <path class="flow-pulse" d="M 520 155 C 555 155, 550 242, 585 242" marker-end="url(#cp-arrow)"/>
+
+          <!-- Flow lines: Prometheus & OTel ONLY -> Grafana & Alerting (accurate data flow!) -->
+          <path class="flow-line" d="M 780 74 C 815 74, 815 112, 845 112"/>
+          <path class="flow-pulse" d="M 780 74 C 815 74, 815 112, 845 112" marker-end="url(#cp-arrow)"/>
+
+          <path class="flow-line" d="M 780 130 C 815 130, 815 132, 845 132"/>
+          <path class="flow-pulse" d="M 780 130 C 815 130, 815 132, 845 132" marker-end="url(#cp-arrow)"/>
+
+          <!-- Built-in alerting path directly from Cloudprober Engine -> Alerting & On-Call -->
+          <path class="flow-line" d="M 502 206 C 545 206, 545 296, 685 296 C 810 296, 815 232, 845 232"/>
+          <path class="flow-pulse" d="M 502 206 C 545 206, 545 296, 685 296 C 810 296, 815 232, 845 232" marker-end="url(#cp-arrow)"/>
+          <text class="svg-sub" x="685" y="291" text-anchor="middle">Built-in alerts (no Alertmanager required)</text>
+
+          <!-- STAGE 1: TARGETS -->
+          <g class="stage-group" data-stage="targets" tabindex="0">
+            <rect class="stage-box" x="15" y="26" width="190" height="258" rx="12"/>
+            <text class="svg-eyebrow" x="32" y="50">01 · TARGETS</text>
+            <text class="svg-title" x="32" y="69">Auto-Discovered</text>
+
+            <rect class="pill-node" x="30" y="86" width="160" height="38" rx="7"/>
+            <text class="svg-label" x="42" y="103">Kubernetes</text>
+            <text class="svg-sub" x="42" y="116">Pods · Services · Ingress</text>
+
+            <rect class="pill-node" x="30" y="132" width="160" height="38" rx="7"/>
+            <text class="svg-label" x="42" y="149">AWS &amp; GCP</text>
+            <text class="svg-sub" x="42" y="162">EC2 · GCE · Cloud Run</text>
+
+            <rect class="pill-node" x="30" y="178" width="160" height="38" rx="7"/>
+            <text class="svg-label" x="42" y="195">Databases &amp; APIs</text>
+            <text class="svg-sub" x="42" y="208">Postgres · MySQL · gRPC</text>
+
+            <rect class="pill-node" x="30" y="224" width="160" height="38" rx="7"/>
+            <text class="svg-label" x="42" y="241">Static / File / RDS</text>
+            <text class="svg-sub" x="42" y="254">Go-templated configs</text>
+          </g>
+
+          <!-- STAGE 2: CLOUDPROBER ENGINE -->
+          <g class="stage-group stage-core is-selected" data-stage="engine" tabindex="0">
+            <rect class="stage-box" x="260" y="26" width="260" height="258" rx="12"/>
+            <text class="svg-eyebrow" x="280" y="50">02 · SINGLE GO BINARY</text>
+            <text class="svg-title" x="280" y="69">Cloudprober Engine</text>
+
+            <rect class="pill-node-accent" x="278" y="86" width="224" height="40" rx="7"/>
+            <text class="svg-label" x="292" y="103">Discovery &amp; Scheduler</text>
+            <text class="svg-sub" x="292" y="117">10k+ goroutines/s · &lt;1ms jitter</text>
+
+            <rect class="pill-node-accent" x="278" y="134" width="224" height="40" rx="7"/>
+            <text class="svg-label" x="292" y="151">Probes &amp; Execution</text>
+            <text class="svg-sub" x="292" y="165">HTTP · Browser · Starlark · gRPC · Custom</text>
+
+            <rect class="pill-node-accent" x="278" y="182" width="224" height="40" rx="7"/>
+            <text class="svg-label" x="292" y="199">Validators &amp; Built-in Alerts</text>
+            <text class="svg-sub" x="292" y="213">Status · JSON · PagerDuty · Slack · Webhook</text>
+
+            <rect class="pill-node" x="278" y="230" width="224" height="36" rx="7"/>
+            <text class="svg-sub" x="292" y="252">UI: /status · /alerts · /artifacts</text>
+          </g>
+
+          <!-- STAGE 3: SURFACERS -->
+          <g class="stage-group" data-stage="surfacers" tabindex="0">
+            <rect class="stage-box" x="585" y="26" width="195" height="258" rx="12"/>
+            <text class="svg-eyebrow" x="602" y="50">03 · SURFACERS</text>
+
+            <rect class="pill-node-accent" x="600" y="58" width="165" height="42" rx="7"/>
+            <circle cx="614" cy="79" r="4" fill="#10B981"/>
+            <text class="svg-label" x="625" y="76">Prometheus</text>
+            <text class="svg-sub" x="625" y="90">Scrape :9313/metrics</text>
+
+            <rect class="pill-node-accent" x="600" y="110" width="165" height="42" rx="7"/>
+            <circle cx="614" cy="131" r="4" fill="#10B981"/>
+            <text class="svg-label" x="625" y="128">OpenTelemetry</text>
+            <text class="svg-sub" x="625" y="142">OTLP metrics &amp; traces</text>
+
+            <rect class="pill-node" x="600" y="162" width="165" height="42" rx="7"/>
+            <text class="svg-label" x="614" y="180">Datadog</text>
+            <text class="svg-sub" x="614" y="194">Native API surfacer</text>
+
+            <rect class="pill-node" x="600" y="214" width="165" height="48" rx="7"/>
+            <text class="svg-label" x="614" y="233">Cloud Monitoring</text>
+            <text class="svg-sub" x="614" y="248">GCP · AWS CloudWatch</text>
+          </g>
+
+          <!-- STAGE 4: GRAFANA & ALERTING -->
+          <g class="stage-group" data-stage="grafana" tabindex="0">
+            <rect class="stage-box" x="845" y="26" width="180" height="258" rx="12"/>
+            <text class="svg-eyebrow" x="862" y="50">04 · VISUALIZE &amp; ACT</text>
+            <text class="svg-title" x="862" y="69">Dashboards &amp; SLOs</text>
+
+            <rect class="pill-node-accent" x="860" y="88" width="150" height="72" rx="7"/>
+            <text class="svg-label" x="873" y="110">Grafana</text>
+            <text class="svg-sub" x="873" y="126">Queries Prometheus</text>
+            <text class="svg-sub" x="873" y="140">&amp; OTel backends</text>
+
+            <rect class="pill-node" x="860" y="176" width="150" height="84" rx="7"/>
+            <text class="svg-label" x="873" y="198">Alerting &amp; On-Call</text>
+            <text class="svg-sub" x="873" y="214">Alertmanager</text>
+            <text class="svg-sub" x="873" y="228">PagerDuty · OpsGenie</text>
+            <text class="svg-sub" x="873" y="242">Slack · Webhooks</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="cp-arch-detail" id="cp-arch-detail">
+        <p class="cp-arch-detail-text">
+          <strong>Cloudprober Engine:</strong> Runs as a single Go binary with a goroutine per probe. Handles target refresh, concurrent scheduling, response validation, and serves a built-in <code>/status</code> and <code>/artifacts</code> UI even if your downstream observability stack is degraded.
+        </p>
+        <a class="cp-inline-link" id="cp-arch-link" href="/docs/overview/cloudprober/">Read Architecture Docs →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 5: BUY VS. BUILD COMPARISON MATRIX
+     ======================================================================== -->
+<section class="cp-section cp-section-alt" id="compare" aria-label="Buy versus Build Comparison">
+  <div class="cp-container">
+    <div class="cp-section-head">
+      <p class="cp-eyebrow">Candid Trade-offs</p>
+      <h2>Buy vs. Build: Where Cloudprober fits.</h2>
+      <p>No marketing fluff — how Cloudprober compares to commercial SaaS synthetics and homegrown cron/script setups.</p>
+    </div>
+
+    <div class="cp-table-wrap">
+      <table class="cp-matrix">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th class="cp-col-highlight">Cloudprober (Open Source)</th>
+            <th>SaaS Synthetics</th>
+            <th>DIY Scripts / Cron</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Scale &amp; Cost Economics</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>Flat infra cost. 10k+ probes/sec per core; no per-check or per-location billing cliffs.</td>
+            <td><span class="cp-cross">✕</span>Expensive at high frequency or across thousands of internal microservices.</td>
+            <td><span class="cp-warn-mark">~</span>Low direct cost, but CPU/memory balloons with Python/Node subprocesses.</td>
+          </tr>
+          <tr>
+            <td>Private VPC &amp; Mesh Probing</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>Runs directly inside Kubernetes, VPCs, and edge PoPs with zero firewall holes.</td>
+            <td><span class="cp-warn-mark">~</span>Requires maintaining private location agents or exposing endpoints.</td>
+            <td><span class="cp-check">✓</span>Runs internally, but lacks unified scheduling and jitter control.</td>
+          </tr>
+          <tr>
+            <td>Auto-Discovery &amp; GitOps</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>Native K8s, AWS, GCP, and RDS target discovery with Go-templated configs.</td>
+            <td><span class="cp-warn-mark">~</span>Terraform providers exist, but dynamic pod/service discovery is bolted on.</td>
+            <td><span class="cp-cross">✕</span>Custom glue code required for every cloud or cluster API.</td>
+          </tr>
+          <tr>
+            <td>Telemetry, Dashboards &amp; Alerting</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>First-class Prometheus &amp; OTel surfacers feed Grafana — plus built-in alerting (PagerDuty, OpsGenie, Slack, webhooks) &amp; <code>/alerts</code> UI.</td>
+            <td><span class="cp-cross">✕</span>Metrics locked in vendor UI; extra cost/latency to export to Grafana.</td>
+            <td><span class="cp-warn-mark">~</span>You build and maintain your own Pushgateway, OTLP, and alert routing glue.</td>
+          </tr>
+          <tr>
+            <td>Browser, Multi-Step &amp; Custom Probes</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>Playwright Browser Probes, sandboxed Starlark scripts, arbitrary External binaries (any language), and Go extensions.</td>
+            <td><span class="cp-check">✓</span>Polished recorder UI, billed per browser run; limited custom protocol support.</td>
+            <td><span class="cp-cross">✕</span>Flaky cron wrappers around scripts/Playwright with manual artifact cleanup.</td>
+          </tr>
+          <tr>
+            <td>Operational Ownership</td>
+            <td class="cp-col-highlight"><span class="cp-warn-mark">~</span>Self-hosted — you deploy the container/binary (typically a single Deployment or DaemonSet).</td>
+            <td><span class="cp-check">✓</span>Fully managed global PoPs out of the box.</td>
+            <td><span class="cp-cross">✕</span>High ongoing maintenance burden; breaks silently when owners leave.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 6: RECENT MOMENTUM & PRODUCTION STORIES
+     ======================================================================== -->
+<section class="cp-section" id="momentum" aria-label="Recent Releases and Production Stories">
+  <div class="cp-container">
+    <div class="cp-section-head">
+      <p class="cp-eyebrow">Recent Momentum</p>
+      <h2>Actively engineered for modern stacks.</h2>
+      <p>Recent probe capabilities and engineering write-ups from teams running Cloudprober in production.</p>
+    </div>
+
+    <div class="cp-cards-3">
+      <article class="cp-card">
+        <span class="cp-card-tag">Release Highlight</span>
+        <h3>Playwright Browser Probes + Artifacts Viewer</h3>
+        <p>Run real Chromium user journeys on a schedule with automatic per-test/per-step metrics, retry trace capture, and S3/GCS/Azure artifact storage.</p>
+        <div class="cp-card-foot">
+          <span>Browser Probe</span>
+          <a class="cp-inline-link" href="/docs/how-to/browser-probe/">Read guide →</a>
+        </div>
+      </article>
+
+      <article class="cp-card">
+        <span class="cp-card-tag">Release Highlight</span>
+        <h3>Starlark Multi-Step Script Probes</h3>
+        <p>Write chained API checks (auth → fetch → assert) in sandboxed, Python-like Starlark right inside <code>cloudprober.cfg</code> — no binary rebuilds.</p>
+        <div class="cp-card-foot">
+          <span>Script Probe</span>
+          <a class="cp-inline-link" href="/docs/how-to/starlark-probe/">Read guide →</a>
+        </div>
+      </article>
+
+      <article class="cp-card">
+        <span class="cp-card-tag">Alerting &amp; Extensibility</span>
+        <h3>Built-in Alerting &amp; Custom Probes</h3>
+        <p>Configure per-probe failure thresholds (e.g. 3/5 failures) to notify PagerDuty, OpsGenie, Slack, Email, or webhooks with a built-in <code>/alerts</code> dashboard — and extend with any External binary or Go plugin.</p>
+        <div class="cp-card-foot">
+          <span>Alerting · External · Go</span>
+          <a class="cp-inline-link" href="/docs/how-to/alerting/">Alerting guide →</a>
+        </div>
+      </article>
+    </div>
+
+    <div class="cp-stories-bar">
+      <p class="cp-stories-head">Production Engineering Write-ups</p>
+      <div class="cp-cards-3">
+        <article class="cp-card">
+          <p class="cp-story-quote">"We overhauled Snowflake's monitoring at the network level and built our new monitoring stack on Cloudprober, which has since been adopted company-wide."</p>
+          <div class="cp-card-foot">
+            <span>Snowflake · Apr 2025</span>
+            <a class="cp-inline-link" href="https://www.snowflake.com/en/blog/engineering/deep-dive-envoy-snowflake/" target="_blank" rel="noopener">Read post ↗</a>
+          </div>
+        </article>
+
+        <article class="cp-card">
+          <p class="cp-story-quote">"Cloudprober only does one thing — launches and measures probes. The workflow is designed to be simple and lightweight to keep resource usage low."</p>
+          <div class="cp-card-foot">
+            <span>Hostinger · ~1.8M sites/instance</span>
+            <a class="cp-inline-link" href="https://www.hostinger.com/blog/cloudprober-explained-the-way-we-use-it-at-hostinger" target="_blank" rel="noopener">Read post ↗</a>
+          </div>
+        </article>
+
+        <article class="cp-card">
+          <p class="cp-story-quote">"Cloudprober does an excellent job running probes to determine the health of a system." Also referenced in Cloudflare's <em>Scaling with safety</em> (May 2025).</p>
+          <div class="cp-card-foot">
+            <span>DoorDash &amp; Cloudflare</span>
+            <a class="cp-inline-link" href="https://careersatdoordash.com/blog/infra-prober-active-infrastructure-monitor/" target="_blank" rel="noopener">Read post ↗</a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 7: FOOTER CTA & FOOTER
+     ======================================================================== -->
+<section class="cp-cta-band" aria-label="Quickstart">
+  <div class="cp-container">
+    <h2>Start probing in under two minutes.</h2>
+    <p>Launch Cloudprober locally with one command and inspect live status at <code>localhost:9313/status</code> and Prometheus metrics at <code>/metrics</code>.</p>
+
+    <div class="cp-docker-pill">
+      <code id="cp-docker-cmd"><span class="cp-prompt">$ </span>docker run -p 9313:9313 cloudprober/cloudprober</code>
+      <button class="cp-copy-btn" type="button" data-copy-target="cp-docker-cmd" aria-label="Copy docker run command">Copy</button>
+    </div>
+
+    <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
+      <a class="cp-btn-primary" href="/docs/overview/getting-started/">Getting Started Guide →</a>
+      <a class="cp-btn-secondary" href="/docs/config/latest/overview/">Config Reference</a>
+    </div>
+  </div>
+</section>
+
+<footer class="cp-footer">
+  <div class="cp-container">
     <div class="cp-footer-top">
-
       <div class="cp-footer-brand">
         <a class="cp-brand" href="/" aria-label="Cloudprober"></a>
         <p class="cp-footer-tagline">
-          Open-source active monitoring. Built at Google. Runs anywhere — from a Raspberry Pi to global fleets.
+          Open-source active monitoring. Built at Google. Single Go binary for Kubernetes, cloud, and global fleets.
         </p>
+      </div>
+
+      <div class="cp-footer-col">
+        <h4>Documentation</h4>
+        <ul>
+          <li><a href="/docs/overview/getting-started/">Getting Started</a></li>
+          <li><a href="/docs/config/latest/overview/">Config Reference</a></li>
+          <li><a href="/docs/how-to/list/">How-To Guides</a></li>
+          <li><a href="/docs/surfacers/overview/">Surfacers</a></li>
+        </ul>
       </div>
 
       <div class="cp-footer-col">
         <h4>Project</h4>
         <ul>
-          <li><a href="https://github.com/cloudprober/cloudprober">GitHub</a></li>
-          <li><a href="https://github.com/cloudprober/cloudprober/issues">Issues</a></li>
-          <li><a href="https://github.com/cloudprober/cloudprober/discussions">Discussions</a></li>
-          <li><a href="https://github.com/cloudprober/cloudprober/releases">Releases</a></li>
+          <li><a href="https://github.com/cloudprober/cloudprober" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/cloudprober/cloudprober/releases" target="_blank" rel="noopener">Releases</a></li>
+          <li><a href="https://browser-probe-demo.cloudprober.org/status" target="_blank" rel="noopener">Live Demo</a></li>
+          <li><a href="https://configtester.cloudprober.org/" target="_blank" rel="noopener">Config Tester</a></li>
         </ul>
       </div>
 
       <div class="cp-footer-col">
         <h4>Community</h4>
         <ul>
-          <li><a href="https://join.slack.com/t/cloudprober/shared_invite/enQtNjA1OTkyOTk3ODc3LWQzZDM2ZWUyNTI0M2E4NmM4NTIyMjM5M2E0MDdjMmU1NGQ3NWNiMjU4NTViMWMyMjg0M2QwMDhkZGZjZmFlNGE">Slack</a></li>
-          <li><a href="https://twitter.com/cloudprober">Twitter / X</a></li>
-          <li><a href="https://www.linkedin.com/company/cloudprober">LinkedIn</a></li>
-          <li><a href="https://github.com/cloudprober/cloudprober/blob/main/CONTRIBUTING.md">Contributing</a></li>
-        </ul>
-      </div>
-
-      <div class="cp-footer-col">
-        <h4>Resources</h4>
-        <ul>
-          <li><a href="/docs/how-to/list/">How-to</a></li>
-          <li><a href="/docs/faq/list/">FAQ</a></li>
+          <li><a href="https://join.slack.com/t/cloudprober/shared_invite/enQtNjA1OTkyOTk3ODc3LWQzZDM2ZWUyNTI0M2E4NmM4NTIyMjM5M2E0MDdjMmU1NGQ3NWNiMjU4NTViMWMyMjg0M2QwMDhkZGZjZmFlNGE" target="_blank" rel="noopener">Slack</a></li>
+          <li><a href="https://github.com/cloudprober/cloudprober/discussions" target="_blank" rel="noopener">Discussions</a></li>
           <li><a href="https://medium.com/cloudprober/" target="_blank" rel="noopener">Blog</a></li>
-          <li><a href="/docs/about/">About</a></li>
+          <li><a href="/docs/about/">Origin Story</a></li>
         </ul>
       </div>
-
     </div>
 
     <div class="cp-footer-bottom">
-      <p class="cp-footer-copy">&copy; {{ now.Format "2006" }} The Cloudprober Authors. Apache 2.0 licensed.</p>
+      <p style="margin:0;">&copy; {{ now.Format "2006" }} The Cloudprober Authors. Apache 2.0 licensed.</p>
       <div class="cp-footer-social">
-        <a href="https://github.com/cloudprober/cloudprober" aria-label="GitHub">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 .5a11.5 11.5 0 0 0-3.63 22.42c.58.11.79-.25.79-.56v-2.02c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/>
-          </svg>
+        <a href="https://github.com/cloudprober/cloudprober" aria-label="GitHub" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.63 22.42c.58.11.79-.25.79-.56v-2.02c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
         </a>
-        <a href="https://twitter.com/cloudprober" aria-label="Twitter/X">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"/>
-          </svg>
+        <a href="https://x.com/cloudprober" aria-label="X / Twitter" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"/></svg>
         </a>
-        <a href="https://www.linkedin.com/company/cloudprober" aria-label="LinkedIn">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.42v1.56h.05a3.75 3.75 0 0 1 3.37-1.85c3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13Zm1.78 13.02H3.55V9h3.57v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/>
-          </svg>
+        <a href="https://www.linkedin.com/company/cloudprober" aria-label="LinkedIn" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.42v1.56h.05a3.75 3.75 0 0 1 3.37-1.85c3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13Zm1.78 13.02H3.55V9h3.57v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg>
         </a>
       </div>
     </div>
-
   </div>
 </footer>
 
 <script>
-  // Live GitHub star count, with a 12-hour localStorage cache so we don't
-  // hit api.github.com on every page load (and to keep things working when
-  // it's rate-limited or offline).
+  // 1. Cmd+K / Ctrl+K focuses Doks FlexSearch input on homepage
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const search = document.getElementById('search');
+      if (search) {
+        e.preventDefault();
+        search.focus();
+      }
+    }
+  });
+
+  // 2. Live GitHub star count (12h localStorage cache)
   (function () {
     const KEY = 'cp-gh-stars';
     const TTL = 12 * 60 * 60 * 1000;
     function render(n) {
       const text = '★ ' + n.toLocaleString();
-      document.querySelectorAll('.cp-star-count').forEach((el) => {
+      document.querySelectorAll('.cp-star-count').forEach(function (el) {
         el.textContent = text;
       });
     }
@@ -1425,56 +2078,78 @@
         render(cached.n);
         return;
       }
-    } catch (_) { /* ignore */ }
+    } catch (_) {}
     fetch('https://api.github.com/repos/cloudprober/cloudprober')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
         if (!d || typeof d.stargazers_count !== 'number') return;
         render(d.stargazers_count);
         try {
           localStorage.setItem(KEY, JSON.stringify({ n: d.stargazers_count, ts: Date.now() }));
-        } catch (_) { /* ignore */ }
+        } catch (_) {}
       })
-      .catch(() => { /* keep placeholder */ });
+      .catch(function () {});
   })();
 
-  // Copy buttons on the quickstart commands.
-  document.querySelectorAll('.cp-copy-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const el = document.getElementById(btn.dataset.copyTarget);
-      if (!el || !navigator.clipboard) return;
-      // Drop the "$ " prompt span, which is display-only.
-      const text = Array.from(el.childNodes)
-        .filter((n) => !(n.classList && n.classList.contains('prompt')))
-        .map((n) => n.textContent)
+  // 3. Subtle live telemetry ticker in Hero card
+  (function () {
+    const rows = Array.from(document.querySelectorAll('#cp-stream-rows .cp-stream-row'));
+    const counterEl = document.getElementById('cp-stream-counter');
+    if (!rows.length || !counterEl) return;
+    let total = 14820;
+    let idx = 0;
+    setInterval(function () {
+      rows.forEach(function (r) { r.classList.remove('is-tick'); });
+      const row = rows[idx % rows.length];
+      row.classList.add('is-tick');
+      const base = parseFloat(row.dataset.baseMs || '15');
+      const jitter = (Math.random() - 0.5) * Math.max(1.2, base * 0.08);
+      const val = Math.max(1, base + jitter);
+      const latEl = row.querySelector('.cp-stream-lat');
+      if (latEl) {
+        latEl.textContent = base >= 100 ? Math.round(val) + 'ms' : val.toFixed(1) + 'ms';
+      }
+      total += 1;
+      counterEl.textContent = 'total=' + total.toLocaleString();
+      idx += 1;
+    }, 2200);
+  })();
+
+  // 4. Copy buttons (handles both prompt-prefixed CLI commands and code blocks)
+  document.querySelectorAll('.cp-copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const target = document.getElementById(btn.dataset.copyTarget);
+      if (!target || !navigator.clipboard) return;
+      const text = Array.from(target.childNodes)
+        .filter(function (n) { return !(n.classList && n.classList.contains('cp-prompt')); })
+        .map(function (n) { return n.textContent; })
         .join('')
         .trim();
-      navigator.clipboard.writeText(text).then(() => {
+      navigator.clipboard.writeText(text).then(function () {
         btn.textContent = 'Copied';
         btn.dataset.copied = 'true';
-        setTimeout(() => {
+        setTimeout(function () {
           btn.textContent = 'Copy';
           delete btn.dataset.copied;
         }, 1600);
-      }).catch(() => { /* clipboard blocked; leave the button alone */ });
+      }).catch(function () {});
     });
   });
 
-  // Capability tab switching, with roving tabindex + arrow keys so the
-  // tablist behaves the way a tablist is supposed to.
+  // 5. Interactive Probe Switcher (accessible tablist with keyboard navigation)
   (function () {
-    const tabs = Array.from(document.querySelectorAll('.cp-cap-card'));
-    const panels = Array.from(document.querySelectorAll('.cp-cap-panel'));
+    const tabs = Array.from(document.querySelectorAll('.cp-probe-tab'));
+    const panels = Array.from(document.querySelectorAll('.cp-probe-panel'));
     if (!tabs.length) return;
 
     function select(tab, focus) {
-      tabs.forEach((t) => {
+      tabs.forEach(function (t) {
         const on = t === tab;
         t.setAttribute('aria-selected', on ? 'true' : 'false');
         t.tabIndex = on ? 0 : -1;
       });
-      panels.forEach((p) => {
-        if (p.dataset.cap === tab.dataset.cap) {
+      panels.forEach(function (p) {
+        if (p.dataset.probe === tab.dataset.probe) {
           p.setAttribute('data-active', 'true');
         } else {
           p.removeAttribute('data-active');
@@ -1483,9 +2158,9 @@
       if (focus) tab.focus();
     }
 
-    tabs.forEach((tab, i) => {
-      tab.addEventListener('click', () => select(tab, false));
-      tab.addEventListener('keydown', (e) => {
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener('click', function () { select(tab, false); });
+      tab.addEventListener('keydown', function (e) {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (step) {
           e.preventDefault();
@@ -1496,6 +2171,66 @@
         } else if (e.key === 'End') {
           e.preventDefault();
           select(tabs[tabs.length - 1], true);
+        }
+      });
+    });
+  })();
+
+  // 6. Interactive SVG Architecture Diagram stage selector
+  (function () {
+    const details = {
+      targets: {
+        html: '<strong>Targets (Auto-Discovery):</strong> Continuously resolves Kubernetes Pods/Services/Ingresses, AWS EC2, GCP GCE, RDS, and file-based endpoints. Go templates dynamically adapt probe parameters from target labels.',
+        href: '/docs/how-to/k8s_targets/',
+        label: 'Target Discovery Docs →'
+      },
+      engine: {
+        html: '<strong>Cloudprober Engine:</strong> Runs as a single Go binary with a goroutine per probe. Executes built-in and custom probes, validates responses, fires built-in alerts (PagerDuty, OpsGenie, Slack, Email, webhooks), and serves <code>/status</code>, <code>/alerts</code>, and <code>/artifacts</code> UIs.',
+        href: '/docs/overview/cloudprober/',
+        label: 'Read Architecture Docs →'
+      },
+      surfacers: {
+        html: '<strong>Surfacers (Open Export):</strong> Ships probe counters and latency distributions to <strong>Prometheus</strong> (<code>:9313/metrics</code>), <strong>OpenTelemetry (OTLP)</strong>, Datadog, GCP Cloud Monitoring, AWS CloudWatch, PostgreSQL, or Pub/Sub.',
+        href: '/docs/surfacers/overview/',
+        label: 'Explore Surfacers →'
+      },
+      grafana: {
+        html: '<strong>Grafana Dashboards &amp; Alerting:</strong> Grafana queries your <strong>Prometheus</strong> or <strong>OpenTelemetry</strong> backend (never pushed directly by Cloudprober) for SLO dashboards and Alertmanager rules. Cloudprober can also fire built-in alerts to PagerDuty, OpsGenie, Slack, or webhooks.',
+        href: '/docs/how-to/alerting/',
+        label: 'Alerting & Dashboards →'
+      }
+    };
+
+    const buttons = Array.from(document.querySelectorAll('.cp-arch-btn'));
+    const groups = Array.from(document.querySelectorAll('.cp-arch-svg .stage-group'));
+    const detailText = document.querySelector('#cp-arch-detail .cp-arch-detail-text');
+    const detailLink = document.getElementById('cp-arch-link');
+
+    function setStage(stage) {
+      const info = details[stage];
+      if (!info) return;
+      buttons.forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.stage === stage ? 'true' : 'false');
+      });
+      groups.forEach(function (g) {
+        g.classList.toggle('is-selected', g.dataset.stage === stage);
+      });
+      if (detailText) detailText.innerHTML = info.html;
+      if (detailLink) {
+        detailLink.href = info.href;
+        detailLink.textContent = info.label;
+      }
+    }
+
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () { setStage(b.dataset.stage); });
+    });
+    groups.forEach(function (g) {
+      g.addEventListener('click', function () { setStage(g.dataset.stage); });
+      g.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setStage(g.dataset.stage);
         }
       });
     });
