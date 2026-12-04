@@ -1910,8 +1910,18 @@
     <div class="cp-cards-3">
       <article class="cp-card">
         <span class="cp-card-tag">Release Highlight</span>
+        <h3>Starlark Multi-Step Script Probes</h3>
+        <p>Write chained API checks (auth → fetch → assert) and emit custom metrics in sandboxed, Python-like Starlark right inside your config — no binary rebuilds.</p>
+        <div class="cp-card-foot">
+          <span>Script Probe</span>
+          <a class="cp-inline-link" href="/docs/how-to/starlark-probe/">Read guide →</a>
+        </div>
+      </article>
+
+      <article class="cp-card">
+        <span class="cp-card-tag">Release Highlight</span>
         <h3>Playwright Browser Probes + Artifacts Viewer</h3>
-        <p>Run real Chromium user journeys on a schedule with automatic per-test/per-step metrics, retry trace capture, and S3/GCS/Azure artifact storage.</p>
+        <p>Run real Chromium user journeys on a schedule with automatic per-test/per-step metrics, built-in <code>/artifacts</code> trace viewer UI, and S3/GCS/Azure storage.</p>
         <div class="cp-card-foot">
           <span>Browser Probe</span>
           <a class="cp-inline-link" href="/docs/how-to/browser-probe/">Read guide →</a>
@@ -1920,21 +1930,11 @@
 
       <article class="cp-card">
         <span class="cp-card-tag">Release Highlight</span>
-        <h3>Starlark Multi-Step Script Probes</h3>
-        <p>Write chained API checks (auth → fetch → assert) in sandboxed, Python-like Starlark right inside <code>cloudprober.cfg</code> — no binary rebuilds.</p>
+        <h3>Prometheus &amp; OTel Native Histograms</h3>
+        <p>Track accurate p50/p95/p99 latency with Prometheus native histograms and OTel exponential histograms — one series per metric, zero manual bucket tuning.</p>
         <div class="cp-card-foot">
-          <span>Script Probe</span>
-          <a class="cp-inline-link" href="/docs/how-to/starlark-probe/">Read guide →</a>
-        </div>
-      </article>
-
-      <article class="cp-card">
-        <span class="cp-card-tag">Alerting &amp; Extensibility</span>
-        <h3>Built-in Alerting &amp; Custom Probes</h3>
-        <p>Configure per-probe failure thresholds (e.g. 3/5 failures) to notify PagerDuty, OpsGenie, Slack, Email, or webhooks with a built-in <code>/alerts</code> dashboard — and extend with any External binary or Go plugin.</p>
-        <div class="cp-card-foot">
-          <span>Alerting · External · Go</span>
-          <a class="cp-inline-link" href="/docs/how-to/alerting/">Alerting guide →</a>
+          <span>Percentiles</span>
+          <a class="cp-inline-link" href="/docs/how-to/percentiles/#native-histograms">Read guide →</a>
         </div>
       </article>
     </div>
