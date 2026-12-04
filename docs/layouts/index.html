@@ -1209,7 +1209,7 @@
         <h1>Active monitoring built for <span class="cp-accent-text">production scale.</span></h1>
 
         <p class="cp-hero-sub">
-          A <strong>single Go binary</strong> with native Kubernetes, AWS &amp; GCP auto-discovery.
+          A <strong>single Go binary</strong> with native Kubernetes, GCP &amp; file-based auto-discovery.
           Run HTTP, gRPC, SQL, Starlark, Playwright, or custom probes — export to
           Prometheus &amp; OpenTelemetry for Grafana dashboards, or fire <strong>built-in alerts</strong> directly to PagerDuty &amp; Slack.
         </p>
@@ -1315,9 +1315,9 @@
         <p class="cp-proof-desc">Goroutine-per-probe execution with &lt;1ms scheduling overhead. Built-in probes plus custom External binaries &amp; Go extensions.</p>
       </div>
       <div class="cp-proof-item">
-        <p class="cp-proof-metric">K8s · AWS · GCP</p>
+        <p class="cp-proof-metric">K8s · GCP · RDS</p>
         <p class="cp-proof-title">Native auto-discovery</p>
-        <p class="cp-proof-desc">Continuously resolves Pods, Services, Ingresses, EC2, GCE, and RDS targets — no brittle static endpoint lists.</p>
+        <p class="cp-proof-desc">Continuously resolves Kubernetes Pods, Services, Ingresses, GCE, file, and custom RDS targets — no brittle static endpoint lists.</p>
       </div>
       <div class="cp-proof-item">
         <p class="cp-proof-metric">Prom · OTel · Alerts</p>
@@ -1744,8 +1744,8 @@
             <text class="svg-sub" x="42" y="116">Pods · Services · Ingress</text>
 
             <rect class="pill-node" x="30" y="132" width="160" height="38" rx="7"/>
-            <text class="svg-label" x="42" y="149">AWS &amp; GCP</text>
-            <text class="svg-sub" x="42" y="162">EC2 · GCE · Cloud Run</text>
+            <text class="svg-label" x="42" y="149">Google Cloud (GCP)</text>
+            <text class="svg-sub" x="42" y="162">GCE · Forwarding Rules</text>
 
             <rect class="pill-node" x="30" y="178" width="160" height="38" rx="7"/>
             <text class="svg-label" x="42" y="195">Databases &amp; APIs</text>
@@ -1868,7 +1868,7 @@
           </tr>
           <tr>
             <td>Auto-Discovery &amp; GitOps</td>
-            <td class="cp-col-highlight"><span class="cp-check">✓</span>Native K8s, AWS, GCP, and RDS target discovery with Go-templated configs.</td>
+            <td class="cp-col-highlight"><span class="cp-check">✓</span>Native K8s, GCP, file, and RDS target discovery with Go-templated configs.</td>
             <td><span class="cp-warn-mark">~</span>Terraform providers exist, but dynamic pod/service discovery is bolted on.</td>
             <td><span class="cp-cross">✕</span>Custom glue code required for every cloud or cluster API.</td>
           </tr>
@@ -2178,7 +2178,7 @@
   (function () {
     const details = {
       targets: {
-        html: '<strong>Targets (Auto-Discovery):</strong> Continuously resolves Kubernetes Pods/Services/Ingresses, AWS EC2, GCP GCE, RDS, and file-based endpoints. Go templates dynamically adapt probe parameters from target labels.',
+        html: '<strong>Targets (Auto-Discovery):</strong> Continuously resolves Kubernetes Pods/Services/Ingresses, GCP GCE, file-based, and custom RDS endpoints. Go templates dynamically adapt probe parameters from target labels.',
         href: '/docs/how-to/k8s_targets/',
         label: 'Target Discovery Docs →'
       },
