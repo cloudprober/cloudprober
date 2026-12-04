@@ -1491,28 +1491,26 @@
     <div class="cp-probe-panel" role="tabpanel" id="panel-starlark" aria-labelledby="tab-starlark" data-probe="starlark">
       <div class="cp-code-card">
         <div class="cp-code-head">
-          <span>cloudprober.cfg + trading_api.star</span>
+          <span>cloudprober.yaml · Multi-Step Starlark</span>
           <button class="cp-copy-btn" type="button" data-copy-target="code-starlark">Copy</button>
         </div>
         <div class="cp-code-body">
-<pre id="code-starlark"><span class="cp-kw">probe</span> <span class="cp-pun">{</span>
-  <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"trading_api"</span>
-  <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">STARLARK</span>
-  <span class="cp-id">targets</span> <span class="cp-pun">{</span> <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"api.internal:8080"</span> <span class="cp-pun">}</span>
-  <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"10s"</span>
-  <span class="cp-id">starlark_probe</span> <span class="cp-pun">{</span>
-    <span class="cp-id">source</span><span class="cp-pun">:</span> <span class="cp-str">"""
-def probe(target):
-    base = "https://%s" % target.name
-    r = http.post(base + "/auth/token", json={"user": "probe"})
-    assert.http_status(r, 200)
-    hdr = {"Authorization": "Bearer " + r.json()["token"]}
-    r = http.get(base + "/v1/orders", headers=hdr)
-    assert.http_status(r, 200)
-    print_metric("open_orders %d" % len(r.json()["orders"]))
-"""</span>
-  <span class="cp-pun">}</span>
-<span class="cp-pun">}</span></pre>
+<pre id="code-starlark"><span class="cp-kw">probe</span><span class="cp-pun">:</span>
+  <span class="cp-pun">-</span> <span class="cp-id">name</span><span class="cp-pun">:</span> <span class="cp-str">"trading_api"</span>
+    <span class="cp-id">type</span><span class="cp-pun">:</span> <span class="cp-kw">STARLARK</span>
+    <span class="cp-id">targets</span><span class="cp-pun">:</span>
+      <span class="cp-id">host_names</span><span class="cp-pun">:</span> <span class="cp-str">"api.internal:8080"</span>
+    <span class="cp-id">interval</span><span class="cp-pun">:</span> <span class="cp-str">"10s"</span>
+    <span class="cp-id">starlark_probe</span><span class="cp-pun">:</span>
+      <span class="cp-id">source</span><span class="cp-pun">:</span> <span class="cp-pun">|</span>
+        <span class="cp-kw">def</span> probe(target)<span class="cp-pun">:</span>
+            base = <span class="cp-str">"https://%s"</span> % target.name
+            r = http.post(base + <span class="cp-str">"/auth/token"</span>, json={<span class="cp-str">"user"</span>: <span class="cp-str">"probe"</span>})
+            assert.http_status(r, <span class="cp-num">200</span>)
+            hdr = {<span class="cp-str">"Authorization"</span>: <span class="cp-str">"Bearer "</span> + r.json()[<span class="cp-str">"token"</span>]}
+            r = http.get(base + <span class="cp-str">"/v1/orders"</span>, headers=hdr)
+            assert.http_status(r, <span class="cp-num">200</span>)
+            print_metric(<span class="cp-str">"open_orders %d"</span> % len(r.json()[<span class="cp-str">"orders"</span>]))</pre>
         </div>
       </div>
       <div class="cp-code-card">
@@ -1600,7 +1598,7 @@ def probe(target):
   <span class="cp-id">sql_probe</span> <span class="cp-pun">{</span>
     <span class="cp-id">flavor</span><span class="cp-pun">:</span> <span class="cp-kw">POSTGRES</span>
     <span class="cp-id">user</span><span class="cp-pun">:</span> <span class="cp-str">"prober"</span>
-    <span class="cp-id">password</span><span class="cp-pun">:</span> <span class="cp-str">"&#123;&#123;envSecret \"DB_PASSWORD\"&#125;&#125;"</span>
+    <span class="cp-id">password</span><span class="cp-pun">:</span> <span class="cp-str">"&#123;&#123;envSecret "DB_PASSWORD"&#125;&#125;"</span>
     <span class="cp-id">database</span><span class="cp-pun">:</span> <span class="cp-str">"app"</span>
     <span class="cp-id">query</span><span class="cp-pun">:</span> <span class="cp-str">"SELECT 1"</span>
   <span class="cp-pun">}</span>
