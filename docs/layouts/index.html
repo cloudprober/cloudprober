@@ -2057,18 +2057,7 @@
 </footer>
 
 <script>
-  // 1. Cmd+K / Ctrl+K focuses Doks FlexSearch input on homepage
-  document.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-      const search = document.getElementById('search');
-      if (search) {
-        e.preventDefault();
-        search.focus();
-      }
-    }
-  });
-
-  // 2. Live GitHub star count (12h localStorage cache)
+  // 1. Live GitHub star count (12h localStorage cache)
   (function () {
     const KEY = 'cp-gh-stars';
     const TTL = 12 * 60 * 60 * 1000;
