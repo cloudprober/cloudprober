@@ -37,9 +37,10 @@ const (
 
 // Client is a Slack client.
 type Client struct {
-	httpClient *http.Client
-	logger     *logger.Logger
-	webhookURL string
+	httpClient          *http.Client
+	logger              *logger.Logger
+	webhookURL          string
+	disableSendResolved bool
 }
 
 // New creates a new Slack client.
@@ -50,9 +51,10 @@ func New(slackcfg *configpb.Slack, l *logger.Logger) (*Client, error) {
 	}
 
 	return &Client{
-		httpClient: &http.Client{},
-		logger:     l,
-		webhookURL: webhookURL,
+		httpClient:          &http.Client{},
+		logger:              l,
+		webhookURL:          webhookURL,
+		disableSendResolved: slackcfg.GetDisableSendResolved(),
 	}, nil
 }
 
@@ -90,8 +92,18 @@ type webhookMessage struct {
 
 // Notify sends a notification to Slack.
 func (c *Client) Notify(ctx context.Context, alertFields map[string]string) error {
-	message := createMessage(alertFields)
+	return c.send(ctx, createMessage(alertFields))
+}
 
+func (c *Client) NotifyResolve(ctx context.Context, alertFields map[string]string) error {
+	if c.disableSendResolved {
+		return nil
+	}
+	return c.send(ctx, webhookMessage{Text: fmt.Sprintf("Cloudprober alert %q resolved for %q (probe %q).",
+		alertFields["alert"], alertFields["target"], alertFields["probe"])})
+}
+
+func (c *Client) send(ctx context.Context, message webhookMessage) error {
 	jsonBody, err := json.Marshal(message)
 	if err != nil {
 		return err

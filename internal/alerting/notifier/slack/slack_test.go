@@ -146,6 +146,21 @@ func TestSlackNotify(t *testing.T) {
 	}
 }
 
+func TestSlackNotifyResolveDisabled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("received a Slack webhook with disable_send_resolved enabled")
+	}))
+	defer server.Close()
+
+	c, err := New(&configpb.Slack{WebhookUrl: server.URL, DisableSendResolved: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.NotifyResolve(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSlackNotifyError(t *testing.T) {
 	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

@@ -136,6 +136,7 @@ func (n *Notifier) Notify(ctx context.Context, alertInfo *alertinfo.AlertInfo) e
 	}
 
 	if n.httpNotifier != nil {
+		fields["status"] = "firing"
 		err := n.httpNotify(ctx, fields)
 		if err != nil {
 			n.l.Errorf("Error sending HTTP notification: %v", err)
@@ -157,6 +158,25 @@ func (n *Notifier) NotifyResolve(ctx context.Context, alertInfo *alertinfo.Alert
 	if n.opsgenieNotifier != nil {
 		if err := n.opsgenieNotifier.NotifyResolve(ctx, alertInfo, fields); err != nil {
 			n.l.Errorf("Error closing OpsGenie alert: %v", err)
+		}
+	}
+
+	if n.slackNotifier != nil {
+		if err := n.slackNotifier.NotifyResolve(ctx, fields); err != nil {
+			n.l.Errorf("Error sending Slack resolve message: %v", err)
+		}
+	}
+
+	if n.teamsNotifier != nil {
+		if err := n.teamsNotifier.NotifyResolve(ctx, fields); err != nil {
+			n.l.Errorf("Error sending Teams resolve message: %v", err)
+		}
+	}
+
+	if n.httpNotifier != nil && !n.httpNotifier.GetDisableSendResolved() {
+		fields["status"] = "resolved"
+		if err := n.httpNotify(ctx, fields); err != nil {
+			n.l.Errorf("Error sending HTTP resolve notification: %v", err)
 		}
 	}
 }
