@@ -29,4 +29,7 @@ message HTTPRequest {
 
     // HTTP request headers
     map<string,string> header = 4;
+
+    // For http_notify, skip the request when an alert resolves.
+    bool disable_send_resolved = 5;
 }
