@@ -37,9 +37,10 @@ const (
 
 // Client is a Teams client.
 type Client struct {
-	httpClient *http.Client
-	logger     *logger.Logger
-	webhookURL string
+	httpClient          *http.Client
+	logger              *logger.Logger
+	webhookURL          string
+	disableSendResolved bool
 }
 
 // New creates a new Teams client.
@@ -50,9 +51,10 @@ func New(teamscfg *configpb.Teams, l *logger.Logger) (*Client, error) {
 	}
 
 	return &Client{
-		httpClient: &http.Client{},
-		logger:     l,
-		webhookURL: webhookURL,
+		httpClient:          &http.Client{},
+		logger:              l,
+		webhookURL:          webhookURL,
+		disableSendResolved: teamscfg.GetDisableSendResolved(),
 	}, nil
 }
 
@@ -133,8 +135,17 @@ type action struct {
 
 // Notify sends a notification to Teams.
 func (c *Client) Notify(ctx context.Context, alertFields map[string]string) error {
-	message := createMessage(alertFields)
+	return c.send(ctx, createMessage(alertFields, false))
+}
 
+func (c *Client) NotifyResolve(ctx context.Context, alertFields map[string]string) error {
+	if c.disableSendResolved {
+		return nil
+	}
+	return c.send(ctx, createMessage(alertFields, true))
+}
+
+func (c *Client) send(ctx context.Context, message webhookMessage) error {
 	jsonBody, err := json.Marshal(message)
 	if err != nil {
 		return err
@@ -168,7 +179,22 @@ func (c *Client) Notify(ctx context.Context, alertFields map[string]string) erro
 }
 
 // createMessage creates a new Teams webhook message, from the alertFields
-func createMessage(alertFields map[string]string) webhookMessage {
+func createMessage(alertFields map[string]string, resolved bool) webhookMessage {
+	title := "Cloudprober alert"
+	facts := []fact{
+		{Title: "Alert", Value: alertFields["alert"]},
+		{Title: "Target", Value: alertFields["target"]},
+	}
+	if resolved {
+		title = "Cloudprober alert resolved"
+	} else {
+		facts = append(facts,
+			fact{Title: "Failures", Value: fmt.Sprintf("%s out of %s probes", alertFields["failures"], alertFields["total"])},
+			fact{Title: "Failing since", Value: alertFields["since"]},
+		)
+	}
+	facts = append(facts, fact{Title: "Probe", Value: alertFields["probe"]})
+
 	card := adaptiveCard{
 		SchemaURL: "http://adaptivecards.io/schemas/adaptive-card.json",
 		Type:      "AdaptiveCard",
@@ -181,24 +207,11 @@ func createMessage(alertFields map[string]string) webhookMessage {
 				Type:   "TextBlock",
 				Size:   "Large",
 				Weight: "Bolder",
-				Text:   "Cloudprober alert",
+				Text:   title,
 			},
 			factSet{
-				Type: "FactSet",
-				Facts: []fact{
-					{Title: "Alert", Value: alertFields["alert"]},
-					{Title: "Target", Value: alertFields["target"]},
-					{
-						Title: "Failures",
-						Value: fmt.Sprintf(
-							"%s out of %s probes",
-							alertFields["failures"],
-							alertFields["total"],
-						),
-					},
-					{Title: "Failing since", Value: alertFields["since"]},
-					{Title: "Probe", Value: alertFields["probe"]},
-				},
+				Type:  "FactSet",
+				Facts: facts,
 			},
 		},
 	}

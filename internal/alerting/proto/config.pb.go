@@ -401,8 +401,10 @@ type Slack struct {
 	WebhookUrl string `protobuf:"bytes,1,opt,name=webhook_url,json=webhookUrl,proto3" json:"webhook_url,omitempty"`
 	// The environment variable that is used to contain the slack webhook URL.
 	WebhookUrlEnvVar string `protobuf:"bytes,2,opt,name=webhook_url_env_var,json=webhookUrlEnvVar,proto3" json:"webhook_url_env_var,omitempty"` // Default: SLACK_WEBHOOK_URL;
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Skip the Slack notification when an alert resolves.
+	DisableSendResolved bool `protobuf:"varint,3,opt,name=disable_send_resolved,json=disableSendResolved,proto3" json:"disable_send_resolved,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Slack) Reset() {
@@ -449,6 +451,13 @@ func (x *Slack) GetWebhookUrlEnvVar() string {
 	return ""
 }
 
+func (x *Slack) GetDisableSendResolved() bool {
+	if x != nil {
+		return x.DisableSendResolved
+	}
+	return false
+}
+
 type Teams struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Webhook URL
@@ -459,8 +468,10 @@ type Teams struct {
 	WebhookUrl string `protobuf:"bytes,1,opt,name=webhook_url,json=webhookUrl,proto3" json:"webhook_url,omitempty"`
 	// The environment variable that is used to contain the Teams webhook URL.
 	WebhookUrlEnvVar string `protobuf:"bytes,2,opt,name=webhook_url_env_var,json=webhookUrlEnvVar,proto3" json:"webhook_url_env_var,omitempty"` // Default: TEAMS_WEBHOOK_URL;
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Skip the Teams notification when an alert resolves.
+	DisableSendResolved bool `protobuf:"varint,3,opt,name=disable_send_resolved,json=disableSendResolved,proto3" json:"disable_send_resolved,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Teams) Reset() {
@@ -505,6 +516,13 @@ func (x *Teams) GetWebhookUrlEnvVar() string {
 		return x.WebhookUrlEnvVar
 	}
 	return ""
+}
+
+func (x *Teams) GetDisableSendResolved() bool {
+	if x != nil {
+		return x.DisableSendResolved
+	}
+	return false
 }
 
 type NotifyConfig struct {
@@ -958,15 +976,17 @@ const file_github_com_cloudprober_cloudprober_internal_alerting_proto_config_pro
 	"routingKey\x12-\n" +
 	"\x13routing_key_env_var\x18\x02 \x01(\tR\x10routingKeyEnvVar\x12\x17\n" +
 	"\aapi_url\x18\x03 \x01(\tR\x06apiUrl\x122\n" +
-	"\x15disable_send_resolved\x18\x04 \x01(\bR\x13disableSendResolved\"W\n" +
+	"\x15disable_send_resolved\x18\x04 \x01(\bR\x13disableSendResolved\"\x8b\x01\n" +
 	"\x05Slack\x12\x1f\n" +
 	"\vwebhook_url\x18\x01 \x01(\tR\n" +
 	"webhookUrl\x12-\n" +
-	"\x13webhook_url_env_var\x18\x02 \x01(\tR\x10webhookUrlEnvVar\"W\n" +
+	"\x13webhook_url_env_var\x18\x02 \x01(\tR\x10webhookUrlEnvVar\x122\n" +
+	"\x15disable_send_resolved\x18\x03 \x01(\bR\x13disableSendResolved\"\x8b\x01\n" +
 	"\x05Teams\x12\x1f\n" +
 	"\vwebhook_url\x18\x01 \x01(\tR\n" +
 	"webhookUrl\x12-\n" +
-	"\x13webhook_url_env_var\x18\x02 \x01(\tR\x10webhookUrlEnvVar\"\x86\x03\n" +
+	"\x13webhook_url_env_var\x18\x02 \x01(\tR\x10webhookUrlEnvVar\x122\n" +
+	"\x15disable_send_resolved\x18\x03 \x01(\bR\x13disableSendResolved\"\x86\x03\n" +
 	"\fNotifyConfig\x12\x18\n" +
 	"\acommand\x18\n" +
 	" \x01(\tR\acommand\x121\n" +

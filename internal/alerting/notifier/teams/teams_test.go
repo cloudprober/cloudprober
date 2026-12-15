@@ -145,7 +145,7 @@ func TestTeamsCreateWebhookMessage(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := createMessage(tc.alertFields)
+			got := createMessage(tc.alertFields, false)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("createMessage() = %v, want %v", got, tc.want)
 			}
@@ -251,6 +251,21 @@ func TestTeamsNotify(t *testing.T) {
 				t.Errorf("Notify() sent = %s, want %s", string(gotBody), string(wantBody))
 			}
 		})
+	}
+}
+
+func TestTeamsNotifyResolveDisabled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("received a Teams webhook with disable_send_resolved enabled")
+	}))
+	defer server.Close()
+
+	c, err := New(&configpb.Teams{WebhookUrl: server.URL, DisableSendResolved: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.NotifyResolve(context.Background(), nil); err != nil {
+		t.Fatalf("NotifyResolve() error = %v", err)
 	}
 }
 
