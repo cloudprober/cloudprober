@@ -1,6 +1,6 @@
 module github.com/cloudprober/cloudprober
 
-go 1.26.11
+go 1.26.12
 
 require (
 	cloud.google.com/go/bigquery v1.72.0
@@ -38,7 +38,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.starlark.net v0.0.0-20260326113308-fadfc96def35
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.36.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/time v0.14.0
@@ -128,7 +128,7 @@ require (
 	github.com/itchyny/gojq v0.12.9
 	github.com/stretchr/testify v1.12.1
 	go.opencensus.io v0.24.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.44.0 // indirect
