@@ -51,6 +51,7 @@ var (
 
 type mockClient struct {
 	authoritative bool
+	serverName    string
 
 	// mu protects lastMsg, which is written by all the requests of a probe
 	// run, and those can run concurrently (requests_per_probe > 1).
@@ -89,9 +90,13 @@ func (c *mockClient) ExchangeContext(ctx context.Context, in *dns.Msg, fullTarge
 	}
 	return out, time.Millisecond, nil
 }
-func (*mockClient) setTimeout(time.Duration)      {}
-func (*mockClient) setSourceIP(net.IP)            {}
-func (*mockClient) setDNSProto(configpb.DNSProto) {}
+func (*mockClient) setTimeout(time.Duration)           {}
+func (*mockClient) setSourceIP(net.IP)                 {}
+func (*mockClient) setDNSProto(configpb.DNSProto, int) {}
+func (c *mockClient) withServerName(name string) Client {
+	c.serverName = name
+	return c
+}
 
 func runProbeAndVerify(t *testing.T, testName string, p *Probe, total, success int64) {
 	p.client = new(mockClient)
@@ -106,19 +111,6 @@ func runProbeAndVerify(t *testing.T, testName string, p *Probe, total, success i
 			t.Errorf("test(%s): result mismatch got (total, success) = (%d, %d), want (%d, %d)",
 				testName, result.total.Int64(), result.success.Int64(), total, success)
 		}
-	}
-}
-
-func testVerifyProto(t *testing.T, testName string, p *Probe) {
-	// DNSProto value is set in the non-mock client on Init and it is hidden by the mock on instantiation
-	dnsClient := p.client.(*clientImpl)
-	if dnsClient.Net != map[configpb.DNSProto]string{
-		configpb.DNSProto_UDP:     "udp",
-		configpb.DNSProto_TCP:     "tcp",
-		configpb.DNSProto_TCP_TLS: "tcp-tls",
-	}[p.c.GetDnsProto()] {
-		t.Errorf("test(%s): mismatch between probe client DNSProto (%s) and config (%s)",
-			testName, dnsClient.Net, p.c.GetDnsProto().String())
 	}
 }
 
@@ -176,9 +168,10 @@ func TestRun(t *testing.T) {
 }
 
 type testTargets struct {
-	Name   string
-	IP     net.IP
-	Labels map[string]string
+	Name       string
+	IP         net.IP
+	Labels     map[string]string
+	resolvedIP net.IP
 }
 
 func (tt *testTargets) ListEndpoints() []endpoint.Endpoint {
@@ -186,7 +179,7 @@ func (tt *testTargets) ListEndpoints() []endpoint.Endpoint {
 }
 
 func (tt *testTargets) Resolve(string, int) (net.IP, error) {
-	return nil, nil
+	return tt.resolvedIP, nil
 }
 
 func TestResolveFirst(t *testing.T) {
@@ -250,49 +243,195 @@ func TestProbeType(t *testing.T) {
 }
 
 func TestProbeProto(t *testing.T) {
-	p := &Probe{}
-	opts := &options.Options{
-		Targets:   targets.StaticTargets("8.8.8.8"),
-		Interval:  2 * time.Second,
-		Timeout:   time.Second,
-		ProbeConf: &configpb.ProbeConf{},
-	}
-	if err := p.Init("dns_probe_proto_test", opts); err != nil {
-		t.Fatalf("Error creating probe: %v", err)
+	tests := []struct {
+		name      string
+		dnsProto  *configpb.DNSProto
+		ipVersion int
+		wantNet   string
+	}{
+		{name: "default", wantNet: "udp"},
+		{name: "udp", dnsProto: configpb.DNSProto_UDP.Enum(), wantNet: "udp"},
+		{name: "udp_ipv4", dnsProto: configpb.DNSProto_UDP.Enum(), ipVersion: 4, wantNet: "udp4"},
+		{name: "udp_ipv6", dnsProto: configpb.DNSProto_UDP.Enum(), ipVersion: 6, wantNet: "udp6"},
+		{name: "tcp", dnsProto: configpb.DNSProto_TCP.Enum(), wantNet: "tcp"},
+		{name: "tcp_ipv4", dnsProto: configpb.DNSProto_TCP.Enum(), ipVersion: 4, wantNet: "tcp4"},
+		{name: "tcp_ipv6", dnsProto: configpb.DNSProto_TCP.Enum(), ipVersion: 6, wantNet: "tcp6"},
+		{name: "tcp_tls", dnsProto: configpb.DNSProto_TCP_TLS.Enum(), wantNet: "tcp-tls"},
+		{name: "tcp_tls_ipv4", dnsProto: configpb.DNSProto_TCP_TLS.Enum(), ipVersion: 4, wantNet: "tcp4-tls"},
+		{name: "tcp_tls_ipv6", dnsProto: configpb.DNSProto_TCP_TLS.Enum(), ipVersion: 6, wantNet: "tcp6-tls"},
 	}
 
-	// expect success using defaults
-	testVerifyProto(t, "probeprotoudpdefaulttest", p)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			p := &Probe{}
+			opts := &options.Options{
+				Targets:   targets.StaticTargets("8.8.8.8"),
+				Interval:  2 * time.Second,
+				Timeout:   time.Second,
+				IPVersion: test.ipVersion,
+				ProbeConf: &configpb.ProbeConf{
+					DnsProto: test.dnsProto,
+				},
+			}
+			if err := p.Init("dns_probe_proto_test", opts); err != nil {
+				t.Fatalf("Error creating probe: %v", err)
+			}
+			gotNet := p.client.(*clientImpl).Net
+			if gotNet != test.wantNet {
+				t.Errorf("client.Net = %q, want %q", gotNet, test.wantNet)
+			}
+		})
+	}
+}
 
-	// Testing explicit udp
-	opts.ProbeConf = &configpb.ProbeConf{
-		DnsProto: configpb.DNSProto_UDP.Enum(),
+func TestClientWithServerName(t *testing.T) {
+	tests := []struct {
+		name           string
+		serverName     string
+		wantServerName string
+		wantSameClient bool
+	}{
+		{
+			name:           "hostname",
+			serverName:     "dns.example.com",
+			wantServerName: "dns.example.com",
+		},
+		{
+			name:           "ipv4_literal",
+			serverName:     "8.8.8.8",
+			wantSameClient: true,
+		},
+		{
+			name:           "ipv6_literal",
+			serverName:     "2001:4860:4860::8888",
+			wantSameClient: true,
+		},
+		{
+			name:           "empty_server_name",
+			serverName:     "",
+			wantSameClient: true,
+		},
 	}
-	if err := p.Init("dns_probe_proto_test", opts); err != nil {
-		t.Fatalf("Error creating probe: %v", err)
-	}
-	// expect success
-	testVerifyProto(t, "probeprotoudptest", p)
 
-	// Testing tcp
-	opts.ProbeConf = &configpb.ProbeConf{
-		DnsProto: configpb.DNSProto_TCP.Enum(),
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			orig := &clientImpl{}
+			got := orig.withServerName(test.serverName).(*clientImpl)
+			if (got == orig) != test.wantSameClient {
+				t.Errorf("got same client = %v, want %v", got == orig, test.wantSameClient)
+			}
+			if test.wantServerName == "" {
+				if got.TLSConfig != nil {
+					t.Errorf("got.TLSConfig = %v, want nil", got.TLSConfig)
+				}
+				return
+			}
+			if got.TLSConfig == nil {
+				t.Fatal("got.TLSConfig = nil, want non-nil")
+			}
+			if got.TLSConfig.ServerName != test.wantServerName {
+				t.Errorf("got.TLSConfig.ServerName = %q, want %q", got.TLSConfig.ServerName, test.wantServerName)
+			}
+			if orig.TLSConfig != nil {
+				t.Errorf("orig.TLSConfig mutated to %v, want nil", orig.TLSConfig)
+			}
+		})
 	}
-	if err := p.Init("dns_probe_proto_test", opts); err != nil {
-		t.Fatalf("Error creating probe: %v", err)
-	}
-	// expect success
-	testVerifyProto(t, "probeprototcptest", p)
+}
 
-	// Testing tcp-tls
-	opts.ProbeConf = &configpb.ProbeConf{
-		DnsProto: configpb.DNSProto_TCP_TLS.Enum(),
+func TestTCPTLSServerName(t *testing.T) {
+	// Mock client only answers queries to 8.8.8.8:53.
+	tests := []struct {
+		name           string
+		dnsProto       configpb.DNSProto
+		resolveFirst   *bool
+		target         endpoint.Endpoint
+		resolvedIP     net.IP
+		wantSuccess    int64
+		wantServerName string
+	}{
+		{
+			name:           "tcp_tls_resolve_first_hostname",
+			dnsProto:       configpb.DNSProto_TCP_TLS,
+			resolveFirst:   proto.Bool(true),
+			target:         endpoint.Endpoint{Name: "dns.example.com"},
+			resolvedIP:     net.ParseIP("8.8.8.8"),
+			wantSuccess:    1,
+			wantServerName: "dns.example.com",
+		},
+		{
+			name:     "tcp_tls_default_resolve_first_with_ip",
+			dnsProto: configpb.DNSProto_TCP_TLS,
+			target: endpoint.Endpoint{
+				Name: "dns.example.com",
+				IP:   net.ParseIP("8.8.8.8"),
+			},
+			wantSuccess:    1,
+			wantServerName: "dns.example.com",
+		},
+		{
+			name:         "tcp_tls_host_label",
+			dnsProto:     configpb.DNSProto_TCP_TLS,
+			resolveFirst: proto.Bool(true),
+			target: endpoint.Endpoint{
+				Name:   "alias",
+				IP:     net.ParseIP("8.8.8.8"),
+				Labels: map[string]string{endpoint.HostLabel: "dot.example.com"},
+			},
+			wantSuccess:    1,
+			wantServerName: "dot.example.com",
+		},
+		{
+			name:         "tcp_tls_resolve_first_false",
+			dnsProto:     configpb.DNSProto_TCP_TLS,
+			resolveFirst: proto.Bool(false),
+			target: endpoint.Endpoint{
+				Name: "dns.example.com",
+				IP:   net.ParseIP("8.8.8.8"),
+			},
+			wantSuccess:    0,
+			wantServerName: "",
+		},
+		{
+			name:         "udp_resolve_first",
+			dnsProto:     configpb.DNSProto_UDP,
+			resolveFirst: proto.Bool(true),
+			target: endpoint.Endpoint{
+				Name: "dns.example.com",
+				IP:   net.ParseIP("8.8.8.8"),
+			},
+			wantSuccess:    1,
+			wantServerName: "",
+		},
 	}
-	if err := p.Init("dns_probe_proto_test", opts); err != nil {
-		t.Fatalf("Error creating probe: %v", err)
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			p := &Probe{}
+			opts := options.DefaultOptions()
+			opts.Targets = &testTargets{resolvedIP: test.resolvedIP}
+			opts.ProbeConf = &configpb.ProbeConf{
+				DnsProto:     test.dnsProto.Enum(),
+				ResolveFirst: test.resolveFirst,
+			}
+			if err := p.Init("dns_tls_server_name_test", opts); err != nil {
+				t.Fatalf("Error creating probe: %v", err)
+			}
+
+			mc := new(mockClient)
+			p.client = mc
+			runReq := &sched.RunProbeForTargetRequest{Target: test.target}
+			p.runProbe(context.Background(), runReq)
+
+			result := runReq.Result.(*probeRunResult)
+			if got := result.success.Int64(); got != test.wantSuccess {
+				t.Errorf("success = %d, want %d", got, test.wantSuccess)
+			}
+			if mc.serverName != test.wantServerName {
+				t.Errorf("serverName = %q, want %q", mc.serverName, test.wantServerName)
+			}
+		})
 	}
-	// expect success
-	testVerifyProto(t, "probeprototcptlstest", p)
 }
 
 func TestBadName(t *testing.T) {
