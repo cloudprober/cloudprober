@@ -27,10 +27,11 @@ var artifactsJS string
 
 func tsDirTmpl(currentPath string) *template.Template {
 	linkPrefix := resources.RootLinkPrefix(currentPath)
-	return template.Must(template.New("tsDirTmpl").Parse(fmt.Sprintf(`
+	pageTitle := resources.PageTitle(currentPath)
+	return template.Must(template.New("tsDirTmpl").Funcs(template.FuncMap{"pageTitle": func() string { return string(pageTitle) }}).Parse(fmt.Sprintf(`
 <html>
 <head>
-  <title>%s</title>
+  <title>{{ pageTitle }}</title>
 %s
   <style>
     ul {
@@ -122,5 +123,5 @@ func tsDirTmpl(currentPath string) *template.Template {
 %s
 </script>
 </body>
-</html>`, resources.PageTitle(currentPath), resources.HeadLinks(linkPrefix), resources.Header(linkPrefix), artifactsJS)))
+</html>`, resources.HeadLinks(linkPrefix), resources.Header(linkPrefix), artifactsJS)))
 }
