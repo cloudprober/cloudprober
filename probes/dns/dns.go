@@ -25,6 +25,7 @@ package dns
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -54,7 +55,8 @@ type Client interface {
 	ExchangeContext(context.Context, *dns.Msg, string) (*dns.Msg, time.Duration, error)
 	setTimeout(time.Duration)
 	setSourceIP(net.IP)
-	setDNSProto(configpb.DNSProto)
+	setDNSProto(configpb.DNSProto, int)
+	withServerName(string) Client
 }
 
 // ClientImpl is a concrete DNS client that can be instantiated.
@@ -74,16 +76,31 @@ func (c *clientImpl) setSourceIP(ip net.IP) {
 	}
 }
 
-// setDNSProto sets the DNS transport protocol to use.
-func (c *clientImpl) setDNSProto(proto configpb.DNSProto) {
+// setDNSProto sets the DNS transport protocol and IP version to use.
+func (c *clientImpl) setDNSProto(proto configpb.DNSProto, ipVer int) {
+	var ver string
+	if ipVer == 4 || ipVer == 6 {
+		ver = strconv.Itoa(ipVer)
+	}
 	switch proto {
 	case configpb.DNSProto_UDP:
-		c.Net = "udp"
+		c.Net = "udp" + ver
 	case configpb.DNSProto_TCP:
-		c.Net = "tcp"
+		c.Net = "tcp" + ver
 	case configpb.DNSProto_TCP_TLS:
-		c.Net = "tcp-tls"
+		c.Net = "tcp" + ver + "-tls"
 	}
+}
+
+// withServerName returns a copy of the client with TLSConfig.ServerName set
+// when serverName is a hostname.
+func (c *clientImpl) withServerName(serverName string) Client {
+	if serverName == "" || net.ParseIP(serverName) != nil {
+		return c
+	}
+	cp := *c
+	cp.TLSConfig = &tls.Config{ServerName: serverName}
+	return &cp
 }
 
 // Probe holds aggregate information about all probe runs, per-target.
@@ -203,8 +220,8 @@ func (p *Probe) Init(name string, opts *options.Options) error {
 	// timeout is 5s, DNS query will timeout in 2s even though context timeout
 	// is 5s.
 	p.client.setTimeout(p.opts.Timeout)
-	// Set DNS Protocol to use
-	p.client.setDNSProto(p.c.GetDnsProto())
+	// Set DNS protocol and IP version to use.
+	p.client.setDNSProto(p.c.GetDnsProto(), p.opts.IPVersion)
 
 	return nil
 }
@@ -248,7 +265,7 @@ func (p *Probe) validateResponse(resp *dns.Msg, result *probeRunResult, l *logge
 	return nil
 }
 
-func (p *Probe) doDNSRequest(ctx context.Context, target string, result *probeRunResult, resultMu *sync.Mutex) error {
+func (p *Probe) doDNSRequest(ctx context.Context, client Client, target string, result *probeRunResult, resultMu *sync.Mutex) error {
 	l := p.l.WithAttributes(slog.String("target", target))
 
 	// Generate a new question for each probe so transaction IDs aren't repeated.
@@ -257,7 +274,7 @@ func (p *Probe) doDNSRequest(ctx context.Context, target string, result *probeRu
 	msg.Question[0].Qclass = p.queryClass
 	msg.RecursionDesired = p.c.GetRecursionDesired()
 
-	resp, latency, err := p.client.ExchangeContext(ctx, msg, target)
+	resp, latency, err := client.ExchangeContext(ctx, msg, target)
 
 	if resultMu != nil {
 		resultMu.Lock()
@@ -307,6 +324,7 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 	} else {
 		resolveFirst = target.IP != nil
 	}
+	client := p.client
 	if resolveFirst {
 		ip, err := target.Resolve(p.opts.IPVersion, p.opts.Targets)
 		if err != nil {
@@ -315,6 +333,11 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 		}
 		ipLabel = ip.String()
 		fullTarget = net.JoinHostPort(ip.String(), strconv.Itoa(port))
+		// When dialing a resolved IP over TLS, preserve the target hostname
+		// for SNI and certificate verification.
+		if p.c.GetDnsProto() == configpb.DNSProto_TCP_TLS {
+			client = client.withServerName(target.Host())
+		}
 	}
 
 	for _, al := range p.opts.AdditionalLabels {
@@ -323,7 +346,7 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 
 	var probeErr error
 	if p.c.GetRequestsPerProbe() == 1 {
-		probeErr = p.doDNSRequest(ctx, fullTarget, result, nil)
+		probeErr = p.doDNSRequest(ctx, client, fullTarget, result, nil)
 	} else {
 		// For multiple requests per probe, we launch a separate goroutine for each
 		// DNS request. We use a mutex to protect access to per-target result object
@@ -334,7 +357,7 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 		for i := 0; i < int(p.c.GetRequestsPerProbe()); i++ {
 			eg.Go(func() error {
 				time.Sleep(time.Duration(i*int(p.c.GetRequestsIntervalMsec())) * time.Millisecond)
-				return p.doDNSRequest(ctx, fullTarget, result, &resultMu)
+				return p.doDNSRequest(ctx, client, fullTarget, result, &resultMu)
 			})
 		}
 		p.l.Debug("Waiting for DNS requests to finish")
