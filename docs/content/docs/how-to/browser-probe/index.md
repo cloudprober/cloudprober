@@ -26,6 +26,8 @@ monitoring.
 **Live Demo:** See the Browser Probe in action -- browse real artifacts from a
 running probe at
 [browser-probe-demo.cloudprober.org/artifacts/website_e2e/](https://browser-probe-demo.cloudprober.org/artifacts/website_e2e/).
+The config and Playwright test spec powering the demo are available in
+[examples/browser](https://github.com/cloudprober/cloudprober/tree/main/examples/browser).
 {{< /alert >}}
 
 ---
