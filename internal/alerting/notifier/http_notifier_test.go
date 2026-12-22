@@ -22,9 +22,29 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/cloudprober/cloudprober/internal/alerting/alertinfo"
 	httpreqpb "github.com/cloudprober/cloudprober/internal/httpreq/proto"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestHTTPNotifyResolveDisabled(t *testing.T) {
+	oldDoHTTPRequest := doHTTPRequest
+	defer func() { doHTTPRequest = oldDoHTTPRequest }()
+	var paths []string
+	doHTTPRequest = func(req *http.Request) (*http.Response, error) {
+		paths = append(paths, req.URL.Path)
+		return &http.Response{StatusCode: http.StatusOK}, nil
+	}
+
+	n := &Notifier{httpNotifier: &httpreqpb.HTTPRequest{
+		Url: "http://example.org/@status@", DisableSendResolved: true,
+	}}
+	ctx := context.Background()
+	ai := &alertinfo.AlertInfo{}
+	assert.NoError(t, n.Notify(ctx, ai))
+	n.NotifyResolve(ctx, ai)
+	assert.Equal(t, []string{"/firing"}, paths)
+}
 
 func TestNotifierHTTPNotify(t *testing.T) {
 	oldDoHTTPRequest := doHTTPRequest

@@ -96,6 +96,8 @@ type HTTPRequest struct {
 	Data []string `protobuf:"bytes,3,rep,name=data,proto3" json:"data,omitempty"`
 	// HTTP request headers
 	Header        map[string]string `protobuf:"bytes,4,rep,name=header,proto3" json:"header,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// For http_notify, skip the request when an alert resolves.
+	DisableSendResolved bool `protobuf:"varint,5,opt,name=disable_send_resolved,json=disableSendResolved,proto3" json:"disable_send_resolved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -158,16 +160,24 @@ func (x *HTTPRequest) GetHeader() map[string]string {
 	return nil
 }
 
+func (x *HTTPRequest) GetDisableSendResolved() bool {
+	if x != nil {
+		return x.DisableSendResolved
+	}
+	return false
+}
+
 var File_github_com_cloudprober_cloudprober_internal_httpreq_proto_config_proto protoreflect.FileDescriptor
 
 const file_github_com_cloudprober_cloudprober_internal_httpreq_proto_config_proto_rawDesc = "" +
 	"\n" +
-	"Fgithub.com/cloudprober/cloudprober/internal/httpreq/proto/config.proto\x12\x19cloudprober.utils.httpreq\"\xd5\x02\n" +
+	"Fgithub.com/cloudprober/cloudprober/internal/httpreq/proto/config.proto\x12\x19cloudprober.utils.httpreq\"\x89\x03\n" +
 	"\vHTTPRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12E\n" +
 	"\x06method\x18\x02 \x01(\x0e2-.cloudprober.utils.httpreq.HTTPRequest.MethodR\x06method\x12\x12\n" +
 	"\x04data\x18\x03 \x03(\tR\x04data\x12J\n" +
-	"\x06header\x18\x04 \x03(\v22.cloudprober.utils.httpreq.HTTPRequest.HeaderEntryR\x06header\x1a9\n" +
+	"\x06header\x18\x04 \x03(\v22.cloudprober.utils.httpreq.HTTPRequest.HeaderEntryR\x06header\x122\n" +
+	"\x15disable_send_resolved\x18\x05 \x01(\bR\x13disableSendResolved\x1a9\n" +
 	"\vHeaderEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"R\n" +

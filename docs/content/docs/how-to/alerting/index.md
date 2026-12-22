@@ -85,6 +85,12 @@ currently supports the following notification targets:
 
 Configuration documentation (linked above) has more details on each of them.
 
+Slack, Teams and HTTP also receive a notification when the alert clears.
+Set `disable_send_resolved: true` inside `slack`, `teams` or `http_notify`
+to send only firing alerts to that destination.
+For HTTP, use `@status@` in the URL, headers or body to distinguish
+`firing` from `resolved`.
+
 ## Notification Fields
 
 You can customize the information included in the alert notification. The
