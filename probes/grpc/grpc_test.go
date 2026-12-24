@@ -16,8 +16,14 @@ package grpc
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"os"
 	"runtime"
@@ -43,8 +49,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/reflection"
+	grpcresolver "google.golang.org/grpc/resolver"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -741,7 +751,7 @@ func TestConnectionString(t *testing.T) {
 				opts: &options.Options{},
 			},
 			target: endpoint.Endpoint{Name: "example.com"},
-			want:   "dns:///example.com:443",
+			want:   "dns:///example.com",
 		},
 		{
 			name: "hostname_with_custom_port",
@@ -773,7 +783,7 @@ func TestConnectionString(t *testing.T) {
 				Name: "example.com",
 				IP:   net.ParseIP("192.0.2.1"),
 			},
-			want: "dns:///192.0.2.1:443",
+			want: "dns:///192.0.2.1",
 		},
 		{
 			name: "host_label",
@@ -785,7 +795,7 @@ func TestConnectionString(t *testing.T) {
 				Name:   "frontend",
 				Labels: map[string]string{endpoint.HostLabel: "lb.example.com"},
 			},
-			want: "dns:///lb.example.com:443",
+			want: "dns:///lb.example.com",
 		},
 		{
 			name: "ip_address_with_version_mismatch",
@@ -799,7 +809,7 @@ func TestConnectionString(t *testing.T) {
 				Name: "example.com",
 				IP:   net.ParseIP("192.0.2.1"),
 			},
-			want: "dns:///example.com:443",
+			want: "dns:///example.com",
 		},
 		{
 			name: "with_uri_scheme",
@@ -810,7 +820,7 @@ func TestConnectionString(t *testing.T) {
 				opts: &options.Options{},
 			},
 			target: endpoint.Endpoint{Name: "example.com"},
-			want:   "xds:///example.com:443",
+			want:   "xds:///example.com",
 		},
 		{
 			name: "ipv6_address",
@@ -822,7 +832,21 @@ func TestConnectionString(t *testing.T) {
 				Name: "example.com",
 				IP:   net.ParseIP("2001:db8::1"),
 			},
-			want: "dns:///[2001:db8::1]:443",
+			want: "dns:///2001:db8::1",
+		},
+		{
+			name: "ipv6_address_with_port",
+			probe: &Probe{
+				c: &configpb.ProbeConf{
+					Port: proto.Int32(8443),
+				},
+				opts: &options.Options{},
+			},
+			target: endpoint.Endpoint{
+				Name: "example.com",
+				IP:   net.ParseIP("2001:db8::1"),
+			},
+			want: "dns:///[2001:db8::1]:8443",
 		},
 	}
 
@@ -948,6 +972,201 @@ func TestDefaultServiceConfig(t *testing.T) {
 			if got != tt.expectedServiceConfigStr {
 				t.Errorf("defaultServiceConfig() = %v, want %v", got, tt.expectedServiceConfigStr)
 			}
+		})
+	}
+}
+
+type staticAddrResolverBuilder struct {
+	scheme string
+	addr   string
+}
+
+func (b *staticAddrResolverBuilder) Build(_ grpcresolver.Target, cc grpcresolver.ClientConn, _ grpcresolver.BuildOptions) (grpcresolver.Resolver, error) {
+	cc.UpdateState(grpcresolver.State{
+		Addresses: []grpcresolver.Address{{Addr: b.addr}},
+	})
+	return noopResolver{}, nil
+}
+
+func (b *staticAddrResolverBuilder) Scheme() string { return b.scheme }
+
+type noopResolver struct{}
+
+func (noopResolver) ResolveNow(grpcresolver.ResolveNowOptions) {}
+func (noopResolver) Close()                                      {}
+
+type authorityCaptureServer struct {
+	grpc_health_v1.UnimplementedHealthServer
+	mu        sync.Mutex
+	authority string
+	sni       string
+}
+
+func (s *authorityCaptureServer) Check(ctx context.Context, _ *grpc_health_v1.HealthCheckRequest) (*grpc_health_v1.HealthCheckResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if vals := md.Get(":authority"); len(vals) > 0 {
+			s.authority = vals[0]
+		}
+	}
+	if p, ok := peer.FromContext(ctx); ok && p.AuthInfo != nil {
+		if tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo); ok {
+			s.sni = tlsInfo.State.ServerName
+		}
+	}
+	return &grpc_health_v1.HealthCheckResponse{
+		Status: grpc_health_v1.HealthCheckResponse_SERVING,
+	}, nil
+}
+
+func selfSignedTLSCert(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey error: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		DNSNames:     []string{"example.com", "override.example.com"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("CreateCertificate error: %v", err)
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  key,
+	}
+}
+
+func TestAuthorityAndSNI(t *testing.T) {
+	tests := []struct {
+		name          string
+		target        string
+		probeConf     *configpb.ProbeConf
+		useTLS        bool
+		wantAuthority string
+		wantSNI       string
+	}{
+		{
+			name:   "default_port_no_tls",
+			target: "example.com",
+			probeConf: &configpb.ProbeConf{
+				Method:            configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				InsecureTransport: proto.Bool(true),
+			},
+			wantAuthority: "example.com",
+		},
+		{
+			name:   "default_port_with_tls",
+			target: "example.com",
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "example.com",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "explicit_target_port",
+			target: "example.com:8443",
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "example.com:8443",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "probe_level_port",
+			target: "example.com",
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				Port:   proto.Int32(9090),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "example.com:9090",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "tls_server_name_override",
+			target: "example.com",
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+					ServerName:            proto.String("override.example.com"),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "override.example.com",
+			wantSNI:       "override.example.com",
+		},
+	}
+
+	cert := selfSignedTLSCert(t)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("net.Listen error: %v", err)
+			}
+			var srvOpts []grpc.ServerOption
+			if tt.useTLS {
+				srvOpts = append(srvOpts, grpc.Creds(credentials.NewTLS(&tls.Config{
+					Certificates: []tls.Certificate{cert},
+				})))
+			}
+			grpcSrv := grpc.NewServer(srvOpts...)
+			captureSrv := &authorityCaptureServer{}
+			grpc_health_v1.RegisterHealthServer(grpcSrv, captureSrv)
+			go grpcSrv.Serve(ln)
+			defer grpcSrv.Stop()
+
+			p := &Probe{}
+			if err := p.Init("grpc-authority", &options.Options{
+				Targets:     targets.StaticTargets(tt.target),
+				Timeout:     2 * time.Second,
+				ProbeConf:   tt.probeConf,
+				Logger:      &logger.Logger{},
+				LatencyUnit: time.Millisecond,
+			}); err != nil {
+				t.Fatalf("Init error: %v", err)
+			}
+			// Route the default dns:/// scheme to the local test server while
+			// preserving grpc-go's default :authority and SNI derivation.
+			p.dialOpts = append(p.dialOpts, grpc.WithResolvers(&staticAddrResolverBuilder{
+				scheme: "dns",
+				addr:   ln.Addr().String(),
+			}))
+
+			runReq := &sched.RunProbeForTargetRequest{Target: p.targets[0]}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			p.runProbeForTargetAndConnIndex(ctx, runReq)
+
+			result := runReq.Result.(*probeRunResult)
+			assert.Equal(t, int64(1), result.success.Int64(), "expected probe to succeed")
+
+			captureSrv.mu.Lock()
+			gotAuthority, gotSNI := captureSrv.authority, captureSrv.sni
+			captureSrv.mu.Unlock()
+
+			assert.Equal(t, tt.wantAuthority, gotAuthority, ":authority mismatch")
+			assert.Equal(t, tt.wantSNI, gotSNI, "TLS SNI mismatch")
 		})
 	}
 }
