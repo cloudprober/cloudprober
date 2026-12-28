@@ -15,6 +15,7 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/cloudprober/cloudprober/state"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTmplData(t *testing.T) {
@@ -321,6 +323,115 @@ func TestServeArtifacts(t *testing.T) {
 				assert.Contains(t, body, `<a href="probe1/">probe1/</a>`, "global root should list probe1")
 				assert.Contains(t, body, `<a href="probe2/">probe2/</a>`, "global root should list probe2")
 			}
+		})
+	}
+}
+
+func TestTSDirTmplEscaping(t *testing.T) {
+	tests := []struct {
+		name           string
+		path           string
+		wantContains   []string
+		wantNotContain []string
+	}{
+		{
+			name: "normal path",
+			path: "/artifacts/probe1/",
+			wantContains: []string{
+				"<title>/artifacts/probe1 - Cloudprober</title>",
+				`href="../../static/cloudprober.css"`,
+				"function formatDateTime(date)",
+			},
+		},
+		{
+			name: "template injection payload",
+			path: `/artifacts/{{printf "%c/title%c%cscript%calert(1)%c/script%c" 60 62 60 62 60 62}}/`,
+			wantContains: []string{
+				"<title>/artifacts/{{printf &#34;%c/title%c%cscript%calert(1)%c/script%c&#34; 60 62 60 62 60 62}} - Cloudprober</title>",
+			},
+			wantNotContain: []string{
+				"<script>alert(1)</script>",
+			},
+		},
+		{
+			name: "malformed template syntax",
+			path: "/artifacts/{{/",
+			wantContains: []string{
+				"<title>/artifacts/{{ - Cloudprober</title>",
+			},
+		},
+		{
+			name: "raw html xss payload",
+			path: "/artifacts/</title><script>alert(1)</script>/",
+			wantContains: []string{
+				"<title>/artifacts/&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt; - Cloudprober</title>",
+			},
+			wantNotContain: []string{
+				"</title><script>alert(1)</script>",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := tsDirTmpl.Execute(&buf, newTSDirTmplData(tt.path, nil))
+			require.NoError(t, err)
+			body := buf.String()
+			for _, want := range tt.wantContains {
+				assert.Contains(t, body, want)
+			}
+			for _, unwanted := range tt.wantNotContain {
+				assert.NotContains(t, body, unwanted)
+			}
+		})
+	}
+}
+
+func TestServeArtifactsProbeNameValidation(t *testing.T) {
+	tmpDir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(tmpDir, "probe1"), 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "probe1", "test.txt"), []byte("ok"), 0644))
+	require.NoError(t, os.Mkdir(filepath.Join(tmpDir, "my-probe_1.0"), 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "my-probe_1.0", "test.txt"), []byte("ok"), 0644))
+
+	oldSrvMux := state.DefaultHTTPServeMux()
+	defer state.SetDefaultHTTPServeMux(oldSrvMux)
+
+	mux := http.NewServeMux()
+	state.SetDefaultHTTPServeMux(mux)
+
+	require.NoError(t, ServeArtifacts("/artifacts", tmpDir, true))
+
+	invalidPaths := []string{
+		"/artifacts/foo%2f..%2fprobe1/",
+		"/artifacts/%7b%7bprintf%7d%7d%2f..%2fprobe1/",
+		"/artifacts/..%2fprobe1/",
+		"/artifacts/foo%5cprobe1/",
+		"/artifacts/%2e%2e/",
+		"/artifacts/%2e/",
+		"/artifacts/foo%2f..%2fprobe1/tree/test.txt",
+		"/artifacts/..%5cprobe1/tree/test.txt",
+	}
+	for _, p := range invalidPaths {
+		t.Run("invalid_"+p, func(t *testing.T) {
+			req := httptest.NewRequest("GET", p, nil)
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
+			assert.Equal(t, http.StatusNotFound, rr.Code, "path: %s", p)
+		})
+	}
+
+	validPaths := []string{
+		"/artifacts/my-probe_1.0/",
+		"/artifacts/my-probe_1.0/tree/test.txt",
+	}
+	for _, p := range validPaths {
+		t.Run("valid_"+p, func(t *testing.T) {
+			req := httptest.NewRequest("GET", p, nil)
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
+			assert.Equal(t, http.StatusOK, rr.Code, "path: %s", p)
 		})
 	}
 }

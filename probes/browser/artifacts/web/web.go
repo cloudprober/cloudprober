@@ -27,6 +27,10 @@ import (
 	"github.com/cloudprober/cloudprober/web/resources"
 )
 
+func isValidProbeName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
+}
+
 // substitutionForTreePath computes URL substitutions (from, to) for tree view.
 // e.g. for urlPath "/artifacts/probe1/tree/test.txt",
 // for global,      from:"/artifacts/probe1/tree", to: "/probe1"
@@ -37,7 +41,7 @@ func substitutionForTreePath(urlPath, basePath string, global bool) (string, str
 	urlParts := strings.Split(strings.TrimPrefix(relURLPath, "/"), "/")
 	if global {
 		// After removing basePath, path will look like probe1/tree/test.txt
-		if len(urlParts) < 2 || urlParts[1] != "tree" {
+		if len(urlParts) < 2 || urlParts[1] != "tree" || !isValidProbeName(urlParts[0]) {
 			return "", "", fmt.Errorf("invalid path: %s, expected format: /{basePath}/{probeName}/tree/{filepath}", urlPath)
 		}
 		return path.Join(basePath, urlParts[0], "tree"), "/" + urlParts[0], nil
@@ -116,11 +120,10 @@ func smartViewHandler(w http.ResponseWriter, r *http.Request, rootDir string) {
 		return
 	}
 
-	if err := tsDirTmpl(r.URL.Path).ExecuteTemplate(w, "tsDirTmpl", tmplData(tsDirs)); err != nil {
+	if err := tsDirTmpl.Execute(w, newTSDirTmplData(r.URL.Path, tsDirs)); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte(err.Error()))
 	}
-	return
 }
 
 func probeListHandler(w http.ResponseWriter, r *http.Request, rootDir string) {
@@ -173,7 +176,12 @@ func ServeArtifacts(path, root string, global bool) error {
 	if err := state.AddWebHandler(patternPath, func(w http.ResponseWriter, r *http.Request) {
 		dirBase := root
 		if global {
-			dirBase = filepath.Join(root, r.PathValue("probeName"))
+			probeName := r.PathValue("probeName")
+			if !isValidProbeName(probeName) {
+				http.NotFound(w, r)
+				return
+			}
+			dirBase = filepath.Join(root, probeName)
 		}
 		smartViewHandler(w, r, dirBase)
 	}, artifactsLinkOpts...); err != nil {
