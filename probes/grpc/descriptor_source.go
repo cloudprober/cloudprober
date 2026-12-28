@@ -186,137 +186,157 @@ func reflectionError(code int32, msg string) error {
 	return status.Error(c, msg)
 }
 
-type v1ReflectionStream struct {
-	stream rpb.ServerReflection_ServerReflectionInfoClient
+// genericReflectionStream adapts either grpc_reflection_v1 or
+// grpc_reflection_v1alpha streams without duplicating send/recv/error logic.
+type genericReflectionStream[Req, Resp any] struct {
+	send      func(*Req) error
+	recv      func() (*Resp, error)
+	closeFn   func() error
+	listReq   func() *Req
+	symbolReq func(string) *Req
+	fileReq   func(string) *Req
+	parseErr  func(*Resp) error
+	parseList func(*Resp) ([]string, error)
+	parseFD   func(*Resp) ([][]byte, error)
 }
 
-func (s *v1ReflectionStream) listServices() ([]string, error) {
-	if err := s.stream.Send(&rpb.ServerReflectionRequest{
-		MessageRequest: &rpb.ServerReflectionRequest_ListServices{ListServices: ""},
-	}); err != nil && !errors.Is(err, io.EOF) {
+func (s *genericReflectionStream[Req, Resp]) roundTrip(req *Req) (*Resp, error) {
+	// If Send returns io.EOF, fall through to Recv to retrieve the server's
+	// gRPC status error (e.g. codes.Unimplemented for v1 -> v1alpha fallback).
+	if err := s.send(req); err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
-	resp, err := s.stream.Recv()
+	resp, err := s.recv()
 	if err != nil {
 		return nil, err
 	}
-	if errResp := resp.GetErrorResponse(); errResp != nil {
-		return nil, reflectionError(errResp.GetErrorCode(), errResp.GetErrorMessage())
-	}
-	listResp := resp.GetListServicesResponse()
-	if listResp == nil {
-		return nil, errors.New("unexpected empty list_services response from reflection server")
-	}
-	svcs := make([]string, 0, len(listResp.GetService()))
-	for _, svc := range listResp.GetService() {
-		svcs = append(svcs, svc.GetName())
-	}
-	return svcs, nil
-}
-
-func (s *v1ReflectionStream) fileContainingSymbol(symbol string) ([][]byte, error) {
-	if err := s.stream.Send(&rpb.ServerReflectionRequest{
-		MessageRequest: &rpb.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: symbol},
-	}); err != nil && !errors.Is(err, io.EOF) {
+	if err := s.parseErr(resp); err != nil {
 		return nil, err
 	}
-	return s.recvFileDescriptors()
+	return resp, nil
 }
 
-func (s *v1ReflectionStream) fileByFilename(filename string) ([][]byte, error) {
-	if err := s.stream.Send(&rpb.ServerReflectionRequest{
-		MessageRequest: &rpb.ServerReflectionRequest_FileByFilename{FileByFilename: filename},
-	}); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return s.recvFileDescriptors()
-}
-
-func (s *v1ReflectionStream) recvFileDescriptors() ([][]byte, error) {
-	resp, err := s.stream.Recv()
+func (s *genericReflectionStream[Req, Resp]) listServices() ([]string, error) {
+	resp, err := s.roundTrip(s.listReq())
 	if err != nil {
 		return nil, err
 	}
-	if errResp := resp.GetErrorResponse(); errResp != nil {
-		return nil, reflectionError(errResp.GetErrorCode(), errResp.GetErrorMessage())
-	}
-	fdResp := resp.GetFileDescriptorResponse()
-	if fdResp == nil {
-		return nil, errors.New("unexpected empty file_descriptor_response from reflection server")
-	}
-	return fdResp.GetFileDescriptorProto(), nil
+	return s.parseList(resp)
 }
 
-func (s *v1ReflectionStream) closeSend() error { return s.stream.CloseSend() }
-
-type v1alphaReflectionStream struct {
-	stream rpbalpha.ServerReflection_ServerReflectionInfoClient
-}
-
-func (s *v1alphaReflectionStream) listServices() ([]string, error) {
-	if err := s.stream.Send(&rpbalpha.ServerReflectionRequest{
-		MessageRequest: &rpbalpha.ServerReflectionRequest_ListServices{ListServices: ""},
-	}); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	resp, err := s.stream.Recv()
+func (s *genericReflectionStream[Req, Resp]) fileContainingSymbol(symbol string) ([][]byte, error) {
+	resp, err := s.roundTrip(s.symbolReq(symbol))
 	if err != nil {
 		return nil, err
 	}
-	if errResp := resp.GetErrorResponse(); errResp != nil {
-		return nil, reflectionError(errResp.GetErrorCode(), errResp.GetErrorMessage())
-	}
-	listResp := resp.GetListServicesResponse()
-	if listResp == nil {
-		return nil, errors.New("unexpected empty list_services response from reflection server")
-	}
-	svcs := make([]string, 0, len(listResp.GetService()))
-	for _, svc := range listResp.GetService() {
-		svcs = append(svcs, svc.GetName())
-	}
-	return svcs, nil
+	return s.parseFD(resp)
 }
 
-func (s *v1alphaReflectionStream) fileContainingSymbol(symbol string) ([][]byte, error) {
-	if err := s.stream.Send(&rpbalpha.ServerReflectionRequest{
-		MessageRequest: &rpbalpha.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: symbol},
-	}); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return s.recvFileDescriptors()
-}
-
-func (s *v1alphaReflectionStream) fileByFilename(filename string) ([][]byte, error) {
-	if err := s.stream.Send(&rpbalpha.ServerReflectionRequest{
-		MessageRequest: &rpbalpha.ServerReflectionRequest_FileByFilename{FileByFilename: filename},
-	}); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return s.recvFileDescriptors()
-}
-
-func (s *v1alphaReflectionStream) recvFileDescriptors() ([][]byte, error) {
-	resp, err := s.stream.Recv()
+func (s *genericReflectionStream[Req, Resp]) fileByFilename(filename string) ([][]byte, error) {
+	resp, err := s.roundTrip(s.fileReq(filename))
 	if err != nil {
 		return nil, err
 	}
-	if errResp := resp.GetErrorResponse(); errResp != nil {
-		return nil, reflectionError(errResp.GetErrorCode(), errResp.GetErrorMessage())
-	}
-	fdResp := resp.GetFileDescriptorResponse()
-	if fdResp == nil {
-		return nil, errors.New("unexpected empty file_descriptor_response from reflection server")
-	}
-	return fdResp.GetFileDescriptorProto(), nil
+	return s.parseFD(resp)
 }
 
-func (s *v1alphaReflectionStream) closeSend() error { return s.stream.CloseSend() }
+func (s *genericReflectionStream[Req, Resp]) closeSend() error { return s.closeFn() }
+
+func openV1ReflectionStream(ctx context.Context, conn *grpc.ClientConn) (reflectionStream, error) {
+	st, err := rpb.NewServerReflectionClient(conn).ServerReflectionInfo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &genericReflectionStream[rpb.ServerReflectionRequest, rpb.ServerReflectionResponse]{
+		send:    st.Send,
+		recv:    st.Recv,
+		closeFn: st.CloseSend,
+		listReq: func() *rpb.ServerReflectionRequest {
+			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_ListServices{ListServices: ""}}
+		},
+		symbolReq: func(sym string) *rpb.ServerReflectionRequest {
+			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: sym}}
+		},
+		fileReq: func(f string) *rpb.ServerReflectionRequest {
+			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_FileByFilename{FileByFilename: f}}
+		},
+		parseErr: func(resp *rpb.ServerReflectionResponse) error {
+			if e := resp.GetErrorResponse(); e != nil {
+				return reflectionError(e.GetErrorCode(), e.GetErrorMessage())
+			}
+			return nil
+		},
+		parseList: func(resp *rpb.ServerReflectionResponse) ([]string, error) {
+			lr := resp.GetListServicesResponse()
+			if lr == nil {
+				return nil, errors.New("unexpected empty list_services response from reflection server")
+			}
+			svcs := make([]string, 0, len(lr.GetService()))
+			for _, svc := range lr.GetService() {
+				svcs = append(svcs, svc.GetName())
+			}
+			return svcs, nil
+		},
+		parseFD: func(resp *rpb.ServerReflectionResponse) ([][]byte, error) {
+			fd := resp.GetFileDescriptorResponse()
+			if fd == nil {
+				return nil, errors.New("unexpected empty file_descriptor_response from reflection server")
+			}
+			return fd.GetFileDescriptorProto(), nil
+		},
+	}, nil
+}
+
+func openV1AlphaReflectionStream(ctx context.Context, conn *grpc.ClientConn) (reflectionStream, error) {
+	st, err := rpbalpha.NewServerReflectionClient(conn).ServerReflectionInfo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &genericReflectionStream[rpbalpha.ServerReflectionRequest, rpbalpha.ServerReflectionResponse]{
+		send:    st.Send,
+		recv:    st.Recv,
+		closeFn: st.CloseSend,
+		listReq: func() *rpbalpha.ServerReflectionRequest {
+			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_ListServices{ListServices: ""}}
+		},
+		symbolReq: func(sym string) *rpbalpha.ServerReflectionRequest {
+			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: sym}}
+		},
+		fileReq: func(f string) *rpbalpha.ServerReflectionRequest {
+			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_FileByFilename{FileByFilename: f}}
+		},
+		parseErr: func(resp *rpbalpha.ServerReflectionResponse) error {
+			if e := resp.GetErrorResponse(); e != nil {
+				return reflectionError(e.GetErrorCode(), e.GetErrorMessage())
+			}
+			return nil
+		},
+		parseList: func(resp *rpbalpha.ServerReflectionResponse) ([]string, error) {
+			lr := resp.GetListServicesResponse()
+			if lr == nil {
+				return nil, errors.New("unexpected empty list_services response from reflection server")
+			}
+			svcs := make([]string, 0, len(lr.GetService()))
+			for _, svc := range lr.GetService() {
+				svcs = append(svcs, svc.GetName())
+			}
+			return svcs, nil
+		},
+		parseFD: func(resp *rpbalpha.ServerReflectionResponse) ([][]byte, error) {
+			fd := resp.GetFileDescriptorResponse()
+			if fd == nil {
+				return nil, errors.New("unexpected empty file_descriptor_response from reflection server")
+			}
+			return fd.GetFileDescriptorProto(), nil
+		},
+	}, nil
+}
 
 func (s *reflectionDescriptorSource) withStream(ctx context.Context, fn func(reflectionStream) error) error {
-	runAttempt := func(open func(context.Context) (reflectionStream, error)) error {
+	runAttempt := func(open func(context.Context, *grpc.ClientConn) (reflectionStream, error)) error {
 		streamCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		rs, err := open(streamCtx)
+		rs, err := open(streamCtx, s.conn)
 		if err != nil {
 			return err
 		}
@@ -325,24 +345,11 @@ func (s *reflectionDescriptorSource) withStream(ctx context.Context, fn func(ref
 		return err
 	}
 
-	err := runAttempt(func(c context.Context) (reflectionStream, error) {
-		st, err := rpb.NewServerReflectionClient(s.conn).ServerReflectionInfo(c)
-		if err != nil {
-			return nil, err
-		}
-		return &v1ReflectionStream{stream: st}, nil
-	})
+	err := runAttempt(openV1ReflectionStream)
 	if err == nil || status.Code(err) != codes.Unimplemented {
 		return err
 	}
-
-	return runAttempt(func(c context.Context) (reflectionStream, error) {
-		st, err := rpbalpha.NewServerReflectionClient(s.conn).ServerReflectionInfo(c)
-		if err != nil {
-			return nil, err
-		}
-		return &v1alphaReflectionStream{stream: st}, nil
-	})
+	return runAttempt(openV1AlphaReflectionStream)
 }
 
 func (s *reflectionDescriptorSource) ListServices(ctx context.Context) ([]string, error) {
