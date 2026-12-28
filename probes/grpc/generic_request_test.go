@@ -16,16 +16,20 @@ package grpc
 
 import (
 	"context"
+	"net"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	spb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
 	configpb "github.com/cloudprober/cloudprober/probes/grpc/proto"
 	"github.com/cloudprober/cloudprober/probes/options"
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/reflection"
+	rpbalpha "google.golang.org/grpc/reflection/grpc_reflection_v1alpha"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -264,4 +268,67 @@ func TestInitDescriptorSource(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReflectionV1AlphaFallback(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen error: %v", err)
+	}
+	grpcSrv := grpc.NewServer()
+	spb.RegisterProberServer(grpcSrv, &testServer{msg: make([]byte, 16)})
+	// Register only v1alpha reflection (no v1) to exercise the Unimplemented fallback.
+	rpbalpha.RegisterServerReflectionServer(grpcSrv, reflection.NewServer(reflection.ServerOptions{Services: grpcSrv}))
+	go grpcSrv.Serve(ln)
+	defer grpcSrv.Stop()
+
+	conn, err := grpc.DialContext(context.Background(), ln.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("DialContext error: %v", err)
+	}
+	defer conn.Close()
+
+	p := &Probe{}
+	req := &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "cloudprober.servers.grpc.Prober.Echo",
+		},
+		Body: proto.String(`{"blob":"test"}`),
+	}
+	resp, err := p.genericRequest(context.Background(), conn, req)
+	assert.NoError(t, err)
+	assert.Equal(t, response(`{"blob":"test"}`), resp)
+
+	listResp, err := p.genericRequest(context.Background(), conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_ListServices{ListServices: true},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, response("cloudprober.servers.grpc.Prober,grpc.reflection.v1alpha.ServerReflection"), listResp)
+}
+
+func TestGenericRequestErrors(t *testing.T) {
+	addr, err := globalGRPCServer(0)
+	assert.NoError(t, err)
+
+	conn, err := grpc.DialContext(context.Background(), addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.NoError(t, err)
+	defer conn.Close()
+
+	p := &Probe{}
+	ctx := context.Background()
+
+	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_ListServiceMethods{ListServiceMethods: "does.not.Exist"},
+	})
+	assert.Error(t, err)
+
+	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_ListServiceMethods{ListServiceMethods: "cloudprober.servers.grpc.Prober.Echo"},
+	})
+	assert.Error(t, err)
+
+	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{CallServiceMethod: "cloudprober.servers.grpc.Prober"},
+	})
+	assert.Error(t, err)
 }
