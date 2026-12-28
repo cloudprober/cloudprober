@@ -65,6 +65,10 @@ func substitutionForTreePath(urlPath, basePath string, global bool) (string, str
 // segment of the path -- based on the config, 1st segment can be the probe name.
 func stripTreePrefix(basePath string, global bool, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if global && !isValidProbeName(r.PathValue("probeName")) {
+			http.NotFound(w, r)
+			return
+		}
 		from, to, err := substitutionForTreePath(r.URL.Path, basePath, global)
 		if err != nil {
 			http.NotFound(w, r)

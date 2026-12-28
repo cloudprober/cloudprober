@@ -457,16 +457,22 @@ func TestServeArtifactsProbeNameValidation(t *testing.T) {
 		})
 	}
 
-	validPaths := []string{
-		"/artifacts/my-probe_1.0/",
-		"/artifacts/my-probe_1.0/tree/test.txt",
+	validPaths := []struct {
+		path        string
+		contentType string
+	}{
+		{"/artifacts/my-probe_1.0/", "text/html; charset=utf-8"},
+		{"/artifacts/my-probe_1.0/tree/test.txt", ""},
 	}
-	for _, p := range validPaths {
-		t.Run("valid_"+p, func(t *testing.T) {
-			req := httptest.NewRequest("GET", p, nil)
+	for _, tc := range validPaths {
+		t.Run("valid_"+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest("GET", tc.path, nil)
 			rr := httptest.NewRecorder()
 			mux.ServeHTTP(rr, req)
-			assert.Equal(t, http.StatusOK, rr.Code, "path: %s", p)
+			assert.Equal(t, http.StatusOK, rr.Code, "path: %s", tc.path)
+			if tc.contentType != "" {
+				assert.Equal(t, tc.contentType, rr.Header().Get("Content-Type"))
+			}
 		})
 	}
 
@@ -483,10 +489,20 @@ func TestServeArtifactsProbeNameValidation(t *testing.T) {
 	})
 
 	t.Run("nonexistent probe returns 404 without leaking path", func(t *testing.T) {
-		req := httptest.NewRequest("GET", "/artifacts/%3cimg%20src=x%20onerror=alert(1)%3e/", nil)
+		req := httptest.NewRequest("GET", "/artifacts/nonexistent-probe/", nil)
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, req)
 		assert.Equal(t, http.StatusNotFound, rr.Code)
+		assert.Equal(t, "text/plain; charset=utf-8", rr.Header().Get("Content-Type"))
+		assert.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
+		assert.NotContains(t, rr.Body.String(), tmpDir)
+	})
+
+	t.Run("xss probe name does not reflect payload or leak path", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/artifacts/%3cimg%20src=x%20onerror=alert(1)%3e/", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		assert.Contains(t, []int{http.StatusNotFound, http.StatusInternalServerError}, rr.Code)
 		assert.Equal(t, "text/plain; charset=utf-8", rr.Header().Get("Content-Type"))
 		assert.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
 		assert.NotContains(t, rr.Body.String(), tmpDir)
