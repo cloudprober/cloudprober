@@ -16,8 +16,7 @@ package web
 
 import (
 	_ "embed"
-	"fmt"
-	"text/template"
+	"html/template"
 
 	"github.com/cloudprober/cloudprober/web/resources"
 )
@@ -25,14 +24,30 @@ import (
 //go:embed artifacts.js
 var artifactsJS string
 
-func tsDirTmpl(currentPath string) *template.Template {
+type tsDirTmplData struct {
+	PageTitle   template.HTML
+	HeadLinks   template.HTML
+	Header      template.HTML
+	ArtifactsJS template.JS
+	DateDirs    []*tmplDateData
+}
+
+func newTSDirTmplData(currentPath string, tsDirs []DirEntry) tsDirTmplData {
 	linkPrefix := resources.RootLinkPrefix(currentPath)
-	pageTitle := resources.PageTitle(currentPath)
-	return template.Must(template.New("tsDirTmpl").Funcs(template.FuncMap{"pageTitle": func() string { return string(pageTitle) }}).Parse(fmt.Sprintf(`
+	return tsDirTmplData{
+		PageTitle:   resources.PageTitle(currentPath),
+		HeadLinks:   resources.HeadLinks(linkPrefix),
+		Header:      resources.Header(linkPrefix),
+		ArtifactsJS: template.JS(artifactsJS),
+		DateDirs:    tmplData(tsDirs),
+	}
+}
+
+var tsDirTmpl = template.Must(template.New("tsDirTmpl").Parse(`
 <html>
 <head>
-  <title>{{ pageTitle }}</title>
-%s
+  <title>{{ .PageTitle }}</title>
+{{ .HeadLinks }}
   <style>
     ul {
 	  padding-left: 20px;
@@ -85,7 +100,7 @@ func tsDirTmpl(currentPath string) *template.Template {
   </style>
 </head>
 <body>
-%s
+{{ .Header }}
 <div style="display: block; clear: both; padding-top: 10px">
   <hr>
   <div class="selectors">
@@ -106,7 +121,7 @@ func tsDirTmpl(currentPath string) *template.Template {
     </div>
   </div>
 <ul>
-{{ range . }}
+{{ range .DateDirs }}
  {{ $dateDir := .DateDir }}
  <li><a href="tree/{{ $dateDir }}">{{ $dateDir }}</a></li>
 <ul>
@@ -120,8 +135,7 @@ func tsDirTmpl(currentPath string) *template.Template {
 {{ end }}
 </ul></div>
 <script>
-%s
+{{ .ArtifactsJS }}
 </script>
 </body>
-</html>`, resources.HeadLinks(linkPrefix), resources.Header(linkPrefix), artifactsJS)))
-}
+</html>`))
