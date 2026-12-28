@@ -92,6 +92,36 @@ func TestGenericRequest(t *testing.T) {
 			wantResp: "{\"blob\":\"test\"}",
 		},
 		{
+			name: "call_service_method_empty_body",
+			req: &configpb.GenericRequest{
+				RequestType: &configpb.GenericRequest_CallServiceMethod{
+					CallServiceMethod: "cloudprober.servers.grpc.Prober.Echo",
+				},
+			},
+			wantResp: "{}",
+		},
+		{
+			name: "call_service_method_protoset",
+			req: &configpb.GenericRequest{
+				ProtosetFile: proto.String("testdata/grpc_server.protoset"),
+				RequestType: &configpb.GenericRequest_CallServiceMethod{
+					CallServiceMethod: "cloudprober.servers.grpc.Prober.Echo",
+				},
+				Body: proto.String("{\"blob\": \"test\"}"),
+			},
+			wantResp: "{\"blob\":\"test\"}",
+		},
+		{
+			name: "call_service_method_slash_syntax",
+			req: &configpb.GenericRequest{
+				RequestType: &configpb.GenericRequest_CallServiceMethod{
+					CallServiceMethod: "cloudprober.servers.grpc.Prober/Echo",
+				},
+				Body: proto.String("{\"blob\": \"test\"}"),
+			},
+			wantResp: "{\"blob\":\"test\"}",
+		},
+		{
 			name: "call_service_method_body_file",
 			req: &configpb.GenericRequest{
 				RequestType: &configpb.GenericRequest_CallServiceMethod{
@@ -228,9 +258,9 @@ func TestInitDescriptorSource(t *testing.T) {
 			}
 			if tt.request.GetCallServiceMethod() != "" {
 				assert.NotNil(t, p.descSrc)
-				desc, err := p.descSrc.FindSymbol(tt.request.GetCallServiceMethod())
+				desc, err := p.descSrc.FindSymbol(context.Background(), tt.request.GetCallServiceMethod())
 				assert.NoError(t, err)
-				assert.Equal(t, "cloudprober.servers.grpc", desc.GetFile().GetPackage())
+				assert.Equal(t, "cloudprober.servers.grpc", string(desc.ParentFile().Package()))
 			}
 		})
 	}

@@ -51,7 +51,6 @@ import (
 
 	pb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
 	spb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
-	"github.com/fullstorydev/grpcurl"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -59,6 +58,7 @@ import (
 	"google.golang.org/grpc/credentials/alts"
 	"google.golang.org/grpc/credentials/insecure"
 	grpcoauth "google.golang.org/grpc/credentials/oauth"
+	xdscreds "google.golang.org/grpc/credentials/xds"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
@@ -90,7 +90,7 @@ type Probe struct {
 
 	dialOpts []grpc.DialOption
 	creds    credentials.TransportCredentials
-	descSrc  grpcurl.DescriptorSource
+	descSrc  descriptorSource
 
 	targets []endpoint.Endpoint
 
@@ -368,11 +368,11 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 		ctx = connctx
 	}
 
-	// Note we use grpcurl.BlockingDial which uses WithBlock dial option which is
+	// Note we use blockingDial which uses WithBlock dial option which is
 	// discouraged by the gRPC docs:
 	// https://github.com/grpc/grpc-go/blob/master/Documentation/anti-patterns.md.
 	// In a traditional gRPC client, it makes sense for connections to be
-	// fluid, and come and go, but for  aprober it's important that
+	// fluid, and come and go, but for a prober it's important that
 	// connection is established before we start sending RPCs. We'll get a
 	// much better error message if connection fails.
 	dialOpts := p.dialOpts
@@ -383,7 +383,79 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 		}
 		dialOpts = append(slices.Clone(p.dialOpts), grpc.WithAuthority(authority))
 	}
-	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
+	return blockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
+}
+
+// blockingDial dials address with creds and blocks until the connection is
+// ready or a dial/handshake error occurs.
+func blockingDial(ctx context.Context, network, address string, creds credentials.TransportCredentials, opts ...grpc.DialOption) (*grpc.ClientConn, error) {
+	if creds == nil {
+		creds = insecure.NewCredentials()
+	}
+
+	if strings.HasPrefix(address, "xds:///") {
+		var err error
+		creds, err = xdscreds.NewClientCredentials(xdscreds.ClientOptions{FallbackCreds: creds})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	result := make(chan any, 1)
+	writeResult := func(res any) {
+		select {
+		case result <- res:
+		default:
+		}
+	}
+
+	creds = &errSignalingCreds{
+		TransportCredentials: creds,
+		writeResult:          writeResult,
+	}
+
+	dialer := func(ctx context.Context, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			writeResult(err)
+		}
+		return conn, err
+	}
+
+	go func() {
+		dialOpts := append([]grpc.DialOption{grpc.FailOnNonTempDialError(true)}, opts...)
+		dialOpts = append(dialOpts, grpc.WithBlock(), grpc.WithContextDialer(dialer), grpc.WithTransportCredentials(creds))
+
+		conn, err := grpc.DialContext(ctx, address, dialOpts...)
+		if err != nil {
+			writeResult(err)
+			return
+		}
+		writeResult(conn)
+	}()
+
+	select {
+	case res := <-result:
+		if conn, ok := res.(*grpc.ClientConn); ok {
+			return conn, nil
+		}
+		return nil, res.(error)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+type errSignalingCreds struct {
+	credentials.TransportCredentials
+	writeResult func(any)
+}
+
+func (c *errSignalingCreds) ClientHandshake(ctx context.Context, addr string, rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	conn, auth, err := c.TransportCredentials.ClientHandshake(ctx, addr, rawConn)
+	if err != nil {
+		c.writeResult(err)
+	}
+	return conn, auth, err
 }
 
 func (p *Probe) getConn(ctx context.Context, target endpoint.Endpoint, targetKey string, l *logger.Logger) (*grpc.ClientConn, error) {
