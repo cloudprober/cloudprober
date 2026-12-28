@@ -15,6 +15,8 @@
 package web
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,8 +29,12 @@ import (
 	"github.com/cloudprober/cloudprober/web/resources"
 )
 
+// isValidProbeName reports whether name is a safe single path segment for a
+// probe artifacts directory (no traversal, separators, NUL bytes, or
+// platform-reserved names).
 func isValidProbeName(name string) bool {
-	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
+	return name != "" && name != "." && filepath.IsLocal(name) &&
+		!strings.ContainsAny(name, `/\`) && !strings.ContainsRune(name, 0)
 }
 
 // substitutionForTreePath computes URL substitutions (from, to) for tree view.
@@ -115,22 +121,31 @@ func tmplData(tsDirs []DirEntry) []*tmplDateData {
 func smartViewHandler(w http.ResponseWriter, r *http.Request, rootDir string) {
 	tsDirs, err := getTimestampDirectories(rootDir, r.URL.Query(), 0)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		if errors.Is(err, errInvalidQueryParam) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "error reading artifacts directory", http.StatusInternalServerError)
 		return
 	}
 
-	if err := tsDirTmpl.Execute(w, newTSDirTmplData(r.URL.Path, tsDirs)); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+	var buf bytes.Buffer
+	if err := tsDirTmpl.Execute(&buf, newTSDirTmplData(r.URL.Path, tsDirs)); err != nil {
+		http.Error(w, "error rendering artifacts page", http.StatusInternalServerError)
+		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(buf.Bytes())
 }
 
 func probeListHandler(w http.ResponseWriter, r *http.Request, rootDir string) {
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		http.Error(w, "error reading artifacts directory", http.StatusInternalServerError)
 		return
 	}
 
@@ -141,7 +156,8 @@ func probeListHandler(w http.ResponseWriter, r *http.Request, rootDir string) {
 		}
 	}
 
-	w.Write([]byte(resources.LinksPage(r.URL.Path, "Probes", probes)))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(resources.LinksPage(r.URL.Path, "Probes", probes)))
 }
 
 func ServeArtifacts(path, root string, global bool) error {

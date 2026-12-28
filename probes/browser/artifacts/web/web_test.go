@@ -122,6 +122,27 @@ func TestSubstitutionForTreePath(t *testing.T) {
 			global:   false,
 			expErr:   true,
 		},
+		{
+			name:     "global invalid probe name (dot)",
+			urlPath:  "/artifacts/./tree/test.txt",
+			basePath: "/artifacts/",
+			global:   true,
+			expErr:   true,
+		},
+		{
+			name:     "global invalid probe name (dotdot)",
+			urlPath:  "/artifacts/../tree/test.txt",
+			basePath: "/artifacts/",
+			global:   true,
+			expErr:   true,
+		},
+		{
+			name:     "global invalid probe name (backslash)",
+			urlPath:  `/artifacts/a\b/tree/test.txt`,
+			basePath: "/artifacts/",
+			global:   true,
+			expErr:   true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -328,19 +349,30 @@ func TestServeArtifacts(t *testing.T) {
 }
 
 func TestTSDirTmplEscaping(t *testing.T) {
+	sampleDirs := []DirEntry{
+		{Path: "/tmp/2025-05-18/1234", ModTime: time.Date(2025, 5, 18, 10, 11, 12, 0, time.UTC), Failed: false},
+		{Path: "/tmp/2025-05-18/5678", ModTime: time.Date(2025, 5, 18, 11, 22, 33, 0, time.UTC), Failed: true},
+	}
+
 	tests := []struct {
 		name           string
 		path           string
+		tsDirs         []DirEntry
 		wantContains   []string
 		wantNotContain []string
 	}{
 		{
-			name: "normal path",
-			path: "/artifacts/probe1/",
+			name:   "normal path with dirs",
+			path:   "/artifacts/probe1/",
+			tsDirs: sampleDirs,
 			wantContains: []string{
 				"<title>/artifacts/probe1 - Cloudprober</title>",
 				`href="../../static/cloudprober.css"`,
-				"function formatDateTime(date)",
+				`<a href="tree/2025-05-18">2025-05-18</a>`,
+				`<a href="tree/2025-05-18/1234">1234 (10:11:12 UTC)</a>`,
+				`<a href="tree/2025-05-18/5678">5678 (11:22:33 UTC)</a>`,
+				`<span class="failed">failed</span>`,
+				"<script>\n" + artifactsJS + "\n</script>",
 			},
 		},
 		{
@@ -375,7 +407,7 @@ func TestTSDirTmplEscaping(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			err := tsDirTmpl.Execute(&buf, newTSDirTmplData(tt.path, nil))
+			err := tsDirTmpl.Execute(&buf, newTSDirTmplData(tt.path, tt.tsDirs))
 			require.NoError(t, err)
 			body := buf.String()
 			for _, want := range tt.wantContains {
@@ -408,9 +440,12 @@ func TestServeArtifactsProbeNameValidation(t *testing.T) {
 		"/artifacts/%7b%7bprintf%7d%7d%2f..%2fprobe1/",
 		"/artifacts/..%2fprobe1/",
 		"/artifacts/foo%5cprobe1/",
+		"/artifacts/probe1%00/",
 		"/artifacts/%2e%2e/",
 		"/artifacts/%2e/",
 		"/artifacts/foo%2f..%2fprobe1/tree/test.txt",
+		"/artifacts/%2e/tree/probe1/test.txt",
+		"/artifacts/%2e%2e/tree/test.txt",
 		"/artifacts/..%5cprobe1/tree/test.txt",
 	}
 	for _, p := range invalidPaths {
@@ -434,4 +469,27 @@ func TestServeArtifactsProbeNameValidation(t *testing.T) {
 			assert.Equal(t, http.StatusOK, rr.Code, "path: %s", p)
 		})
 	}
+
+	t.Run("invalid query params do not reflect input", func(t *testing.T) {
+		for _, q := range []string{"startTime=%3cscript%3ealert(1)%3c/script%3e", "endTime=%3cscript%3ealert(1)%3c/script%3e"} {
+			req := httptest.NewRequest("GET", "/artifacts/probe1/?"+q, nil)
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
+			assert.Equal(t, http.StatusBadRequest, rr.Code)
+			assert.Equal(t, "text/plain; charset=utf-8", rr.Header().Get("Content-Type"))
+			assert.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
+			assert.NotContains(t, rr.Body.String(), "<script>")
+		}
+	})
+
+	t.Run("nonexistent probe returns 404 without leaking path", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/artifacts/%3cimg%20src=x%20onerror=alert(1)%3e/", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+		assert.Equal(t, "text/plain; charset=utf-8", rr.Header().Get("Content-Type"))
+		assert.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
+		assert.NotContains(t, rr.Body.String(), tmpDir)
+		assert.NotContains(t, rr.Body.String(), "<img")
+	})
 }

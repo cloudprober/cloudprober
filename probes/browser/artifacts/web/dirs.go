@@ -15,6 +15,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -25,7 +26,10 @@ import (
 	"time"
 )
 
-var dateDirFormat = regexp.MustCompile("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+var (
+	dateDirFormat        = regexp.MustCompile("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+	errInvalidQueryParam = errors.New("invalid query parameter")
+)
 
 const FailureMarkerFile = "cloudprober_probe_failed"
 
@@ -62,7 +66,7 @@ func getTimestampDirectories(root string, reqQuery url.Values, max int) ([]DirEn
 	if reqQuery.Has("startTime") {
 		startTimeInt, err := strconv.ParseInt(reqQuery.Get("startTime"), 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("invalid startTime: %s", reqQuery.Get("startTime"))
+			return nil, fmt.Errorf("%w: startTime", errInvalidQueryParam)
 		}
 		startTime = time.UnixMilli(startTimeInt)
 	}
@@ -70,7 +74,7 @@ func getTimestampDirectories(root string, reqQuery url.Values, max int) ([]DirEn
 	if reqQuery.Has("endTime") {
 		endTimeInt, err := strconv.ParseInt(reqQuery.Get("endTime"), 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("invalid endTime: %s", reqQuery.Get("endTime"))
+			return nil, fmt.Errorf("%w: endTime", errInvalidQueryParam)
 		}
 		endTime = time.UnixMilli(endTimeInt)
 	}
