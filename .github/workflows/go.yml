@@ -36,21 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        include:
-          # Race detection is covered by the ubuntu and macos jobs; skipping it
-          # on windows, where it's the slowest, keeps the job off the critical
-          # path.
-          - os: windows-latest
-            race_flag: ""
-          - os: macos-latest
-            race_flag: "-race"
-            # The race detector sleeps 1s at exit by default (TSAN's
-            # atexit_sleep_ms), which adds up across the ~130 test binaries.
-            # That sleep is what lets it catch races on the shutdown path, so
-            # macos is now weaker at those, not just faster. ubuntu keeps the
-            # default and stays the thorough one.
-            gorace: "atexit_sleep_ms=0"
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Check out code into the Go module directory
         if: github.event_name != 'workflow_dispatch'
@@ -110,16 +96,17 @@ jobs:
         if: always() && matrix.os == 'ubuntu-latest'
         run: go tool covdata textfmt -i="$RUNNER_TEMP/covdata" -o cover.out
 
-      - name: Test on non-ubuntu
-        if: matrix.os != 'ubuntu-latest'
-        env:
-          GORACE: ${{ matrix.gorace }}
+      - name: Test on windows
+        # Race detection is covered by the ubuntu and macos jobs; skipping it
+        # on windows, where it's the slowest, keeps the job off the critical
+        # path.
+        if: matrix.os == 'windows-latest'
         run: |
           go install gotest.tools/gotestsum@v1.13.0
-          gotestsum --rerun-fails --packages=./... -- ${{ env.EXTRA_TEST_FLAGS }} ${{ matrix.race_flag }}
+          gotestsum --rerun-fails --packages=./... -- ${{ env.EXTRA_TEST_FLAGS }}
 
       - name: Privileged ping tests.
-        if: matrix.os != 'windows-latest'
+        if: matrix.os == 'ubuntu-latest'
         run: |
           go test github.com/cloudprober/cloudprober/probes/ping -c
           sudo PING_HOSTS_V4=${{ env.PING_HOSTS_V4 }} PING_HOSTS_V6=${{ env.PING_HOSTS_V6 }} ./ping.test -test.v -test.run ^TestRunProbeRealICMP$
@@ -139,6 +126,65 @@ jobs:
           path: |
             report.json
             cover.out
+
+  test-macos:
+    # Split out of build-and-test so downstream release/docker jobs can
+    # distinguish a macOS runner acquisition timeout (no steps ran, so
+    # outputs.started is empty) from a real test failure.
+    name: Build and Test (macos-latest)
+    runs-on: macos-latest
+    env:
+      PING_HOSTS_V4: 127.0.1.1,localhost
+      PING_HOSTS_V6: localhost
+    outputs:
+      started: ${{ steps.runner.outputs.started }}
+    steps:
+      - name: Mark runner acquired
+        id: runner
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check out code into the Go module directory
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@v2
+        with:
+          fetch-depth: 0
+
+      - name: Check out code into the Go module directory
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v2
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+        id: go
+
+      - name: Get dependencies
+        run: go mod download
+
+      - name: Build
+        run: go build -v .
+
+      - name: Test on macos
+        env:
+          # The race detector sleeps 1s at exit by default (TSAN's
+          # atexit_sleep_ms), which adds up across the ~130 test binaries.
+          # That sleep is what lets it catch races on the shutdown path, so
+          # macos is now weaker at those, not just faster. ubuntu keeps the
+          # default and stays the thorough one.
+          GORACE: atexit_sleep_ms=0
+        run: |
+          go install gotest.tools/gotestsum@v1.13.0
+          gotestsum --rerun-fails --packages=./... -- ${{ env.EXTRA_TEST_FLAGS }} -race
+
+      - name: Privileged ping tests.
+        run: |
+          go test github.com/cloudprober/cloudprober/probes/ping -c
+          sudo PING_HOSTS_V4=${{ env.PING_HOSTS_V4 }} PING_HOSTS_V6=${{ env.PING_HOSTS_V6 }} ./ping.test -test.v -test.run ^TestRunProbeRealICMP$
 
   sonarcloud:
     name: SonarCloud Scan
@@ -177,11 +223,24 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   build-binaries:
-    name: Build binaries
-    runs-on: ${{ matrix.os }}
+    name: Build binaries (${{ matrix.target }})
+    runs-on: ubuntu-latest
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - target: linux
+            make_targets: cloudprober-linux-amd64 cloudprober-linux-arm64 cloudprober-linux-armv7
+            cache_deps: |
+              go.sum
+              Makefile
+          - target: macos-windows
+            make_targets: cloudprober-macos-amd64 cloudprober-macos-arm64 cloudprober-windows-amd64
+            # Distinct cache-dependency-path so the two ubuntu-latest legs
+            # don't collide on the same GOCACHE key (linux vs darwin/windows).
+            cache_deps: |
+              go.sum
+              Makefile
+              go.mod
     steps:
       - name: Check out code into the Go module directory
         if: ${{ !contains(github.event_name, 'workflow_dispatch') }}
@@ -205,21 +264,15 @@ jobs:
           # compiles), whose artifacts share nothing with a normal build. Keep
           # it on its own cache key, so that it doesn't win the race to
           # populate the key build-and-test needs.
-          cache-dependency-path: |
-            go.sum
-            Makefile
+          cache-dependency-path: ${{ matrix.cache_deps }}
         id: go
 
-      - run: make cloudprober-linux-{amd64,arm64,armv7}
-        if: ${{ matrix.os == 'ubuntu-latest' }}
-
-      - run: make cloudprober-macos-{amd64,arm64} cloudprober-windows-amd64
-        if: ${{ matrix.os == 'macos-latest' }}
+      - run: make ${{ matrix.make_targets }}
 
       - name: Upload cloudprober dist
         uses: actions/upload-artifact@v4
         with:
-          name: cloudprober-${{ matrix.os }}-dist
+          name: cloudprober-${{ matrix.target }}-dist
           path: cloudprober-*
 
 
@@ -270,8 +323,13 @@ jobs:
         
   build-dist:
     name: Build cloudprober release
-    if: github.event_name != 'pull_request'
-    needs: [build-and-test, build-binaries]
+    needs: [build-and-test, test-macos, build-binaries]
+    if: |
+      !cancelled() &&
+      github.event_name != 'pull_request' &&
+      needs.build-and-test.result == 'success' &&
+      needs.build-binaries.result == 'success' &&
+      (needs.test-macos.result == 'success' || needs.test-macos.outputs.started != 'true')
     runs-on: ubuntu-latest
 
     steps:
@@ -288,15 +346,15 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.inputs.tag }}
 
-      - name: Download ubuntu cloudprober binaries
+      - name: Download linux cloudprober binaries
         uses: actions/download-artifact@v4
         with:
-          name: cloudprober-ubuntu-latest-dist
+          name: cloudprober-linux-dist
 
-      - name: Download macos cloudprober binaries
+      - name: Download macos and windows cloudprober binaries
         uses: actions/download-artifact@v4
         with:
-          name: cloudprober-macos-latest-dist
+          name: cloudprober-macos-windows-dist
 
       - run: make dist
 
@@ -311,10 +369,14 @@ jobs:
 
   build_and_push_docker_multiarch:
     name: Build and push multiarch docker image
+    needs: [build-and-test, test-macos, build-binaries]
     if: |
+      !cancelled() &&
       github.repository == 'cloudprober/cloudprober' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build-and-test, build-binaries]
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.build-and-test.result == 'success' &&
+      needs.build-binaries.result == 'success' &&
+      (needs.test-macos.result == 'success' || needs.test-macos.outputs.started != 'true')
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -337,7 +399,7 @@ jobs:
       - name: Download cloudprober binary
         uses: actions/download-artifact@v4
         with:
-          name: cloudprober-ubuntu-latest-dist
+          name: cloudprober-linux-dist
 
       - name: Download fips cloudprober amd64 binary
         if: ${{ matrix.image_type == 'fips' }}
