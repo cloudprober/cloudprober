@@ -341,15 +341,13 @@ func (p *Probe) connectionString(target endpoint.Endpoint) string {
 		}
 	}
 
-	port := 443 // default
-	if target.Port != 0 {
-		port = target.Port
-	}
+	port := target.Port
 	if p.c.GetPort() != 0 {
 		port = int(p.c.GetPort())
 	}
-
-	addr = net.JoinHostPort(addr, strconv.Itoa(port))
+	if port != 0 {
+		addr = net.JoinHostPort(addr, strconv.Itoa(port))
+	}
 
 	if uriScheme := p.c.GetUriScheme(); uriScheme != "" {
 		addr = uriScheme + addr
