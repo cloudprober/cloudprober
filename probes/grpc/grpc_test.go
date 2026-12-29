@@ -1136,43 +1136,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 			wantSNI:       "override.example.com",
 		},
 		{
-			name:   "connect_to_hostname_preserves_authority_and_sni",
-			target: "example.com",
-			ep: &endpoint.Endpoint{
-				Name:      "example.com",
-				ConnectTo: "origin.internal.example.com",
-			},
-			probeConf: &configpb.ProbeConf{
-				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
-				TlsConfig: &tlsconfigpb.TLSConfig{
-					DisableCertValidation: proto.Bool(true),
-				},
-			},
-			useTLS:        true,
-			wantEndpoint:  "origin.internal.example.com",
-			wantAuthority: "example.com",
-			wantSNI:       "example.com",
-		},
-		{
-			name:   "connect_to_ip_preserves_authority_and_sni",
-			target: "example.com",
-			ep: &endpoint.Endpoint{
-				Name:      "example.com",
-				ConnectTo: "127.0.0.1",
-			},
-			probeConf: &configpb.ProbeConf{
-				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
-				TlsConfig: &tlsconfigpb.TLSConfig{
-					DisableCertValidation: proto.Bool(true),
-				},
-			},
-			useTLS:        true,
-			wantEndpoint:  "127.0.0.1",
-			wantAuthority: "example.com",
-			wantSNI:       "example.com",
-		},
-		{
-			name:   "connect_to_with_explicit_tls_server_name",
+			name:   "connect_to_dials_override_with_tls_server_name",
 			target: "example.com",
 			ep: &endpoint.Endpoint{
 				Name:      "example.com",

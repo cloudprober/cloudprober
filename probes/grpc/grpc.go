@@ -372,11 +372,7 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 	// fluid, and come and go, but for  aprober it's important that
 	// connection is established before we start sending RPCs. We'll get a
 	// much better error message if connection fails.
-	dialOpts := p.dialOpts
-	if target.ConnectTo != "" && p.c.GetTlsConfig().GetServerName() == "" {
-		dialOpts = append(slices.Clone(p.dialOpts), grpc.WithAuthority(target.Host()))
-	}
-	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
+	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, p.dialOpts...)
 }
 
 func (p *Probe) getConn(ctx context.Context, target endpoint.Endpoint, targetKey string, l *logger.Logger) (*grpc.ClientConn, error) {
