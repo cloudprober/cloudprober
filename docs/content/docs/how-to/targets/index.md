@@ -58,9 +58,9 @@ ports here for port-aware probes).
 
 You can specify more detailed targets using the
 [`endpoint`](/docs/config/targets/#cloudprober_targets_TargetsDef) field. Using
-endpoints, you can even specify the URL directly in target definition; this
-method is particularly useful if you want to run an HTTP probe for multiple
-similar targets.
+endpoints, you can specify the URL directly in the target definition, or set an
+explicit `ip` to override DNS resolution while still using the hostname for the
+HTTP `Host` header, TLS `ServerName` (SNI), and `dst` metric label.
 
 ```shell
 probe {
@@ -74,6 +74,13 @@ probe {
       url: "https://web.example.com/url1"
     }
     endpoint {
+      # Override DNS resolution: connects to 192.0.2.10 directly while still
+      # using "web1.example.com" for the HTTP Host header, TLS ServerName (SNI)
+      # when using HTTPS, and the dst label in metrics.
+      name: "web1.example.com"
+      ip: "192.0.2.10"
+    }
+    endpoint {
       # This will probe http://cms.example.com, target will show up as
       # "cms.example.com" in metrics.
       name: "cms.example.com"
@@ -82,6 +89,9 @@ probe {
   ..
 }
 ```
+
+<span class=small>(Full example:
+<a href="https://github.com/cloudprober/cloudprober/blob/main/examples/targets/endpoints.cfg">examples/targets/endpoints.cfg</a>)</span>
 
 ### File based targets
 
