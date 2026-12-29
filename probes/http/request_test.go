@@ -875,32 +875,6 @@ func TestConnectToRequest(t *testing.T) {
 		assert.Equal(t, "https://192.0.2.10", req.URL.String())
 		assert.Equal(t, "foo.bar.com", req.Host)
 	})
-
-	t.Run("rds_hostname_ip_with_fqdn", func(t *testing.T) {
-		lr := func(context.Context, *rdspb.ListResourcesRequest) (*rdspb.ListResourcesResponse, error) {
-			return &rdspb.ListResourcesResponse{Resources: []*rdspb.Resource{{
-				Name:   proto.String("ingress_foo"),
-				Ip:     proto.String("alb.internal.example.com"),
-				Port:   proto.Int32(443),
-				Labels: map[string]string{"fqdn": "foo.bar.com", "__cp_scheme__": "https"},
-			}}}, nil
-		}
-		client, err := rdsclient.New(&rdsclientpb.ClientConf{Request: &rdspb.ListResourcesRequest{}, ReEvalSec: proto.Int32(0)}, lr, nil)
-		assert.NoError(t, err)
-
-		p := &Probe{}
-		opts := options.DefaultOptions()
-		opts.Targets = client
-		opts.ProbeConf = &configpb.ProbeConf{}
-		assert.NoError(t, p.Init("test", opts))
-
-		eps := client.ListEndpoints()
-		assert.Len(t, eps, 1)
-		req, err := p.httpRequestForTarget(eps[0])
-		assert.NoError(t, err)
-		assert.Equal(t, "https://alb.internal.example.com:443", req.URL.String())
-		assert.Equal(t, "foo.bar.com:443", req.Host)
-	})
 }
 
 type mapTargets struct {

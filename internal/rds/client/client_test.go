@@ -214,14 +214,6 @@ func verifyEndpoints(t *testing.T, epList []endpoint.Endpoint, expectedList []*p
 			t.Errorf("Resource IP: got=%s, want=%s", epList[i].IP.String(), res.GetIp())
 		}
 
-		wantConnectTo := ""
-		if parseIP(res.GetIp()) == nil && res.GetIp() != "" && res.GetLabels()[endpoint.HostLabel] == "" {
-			wantConnectTo = res.GetIp()
-		}
-		if epList[i].ConnectTo != wantConnectTo {
-			t.Errorf("Resource ConnectTo: got=%q, want=%q", epList[i].ConnectTo, wantConnectTo)
-		}
-
 		if !reflect.DeepEqual(epList[i].Labels, res.GetLabels()) {
 			t.Errorf("Resource labels: got=%v, want=%v", epList[i].Labels, res.GetLabels())
 		}

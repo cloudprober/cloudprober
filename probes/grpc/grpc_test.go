@@ -991,11 +991,16 @@ func TestDefaultServiceConfig(t *testing.T) {
 }
 
 type staticAddrResolverBuilder struct {
-	scheme string
-	addr   string
+	scheme   string
+	addr     string
+	mu       sync.Mutex
+	endpoint string
 }
 
-func (b *staticAddrResolverBuilder) Build(_ grpcresolver.Target, cc grpcresolver.ClientConn, _ grpcresolver.BuildOptions) (grpcresolver.Resolver, error) {
+func (b *staticAddrResolverBuilder) Build(target grpcresolver.Target, cc grpcresolver.ClientConn, _ grpcresolver.BuildOptions) (grpcresolver.Resolver, error) {
+	b.mu.Lock()
+	b.endpoint = target.Endpoint()
+	b.mu.Unlock()
 	cc.UpdateState(grpcresolver.State{
 		Addresses: []grpcresolver.Address{{Addr: b.addr}},
 	})
@@ -1063,6 +1068,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 		ep            *endpoint.Endpoint
 		probeConf     *configpb.ProbeConf
 		useTLS        bool
+		wantEndpoint  string
 		wantAuthority string
 		wantSNI       string
 	}{
@@ -1143,6 +1149,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 				},
 			},
 			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com",
 			wantAuthority: "example.com",
 			wantSNI:       "example.com",
 		},
@@ -1160,6 +1167,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 				},
 			},
 			useTLS:        true,
+			wantEndpoint:  "127.0.0.1",
 			wantAuthority: "example.com",
 			wantSNI:       "example.com",
 		},
@@ -1178,6 +1186,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 				},
 			},
 			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com",
 			wantAuthority: "override.example.com",
 			wantSNI:       "override.example.com",
 		},
@@ -1215,10 +1224,11 @@ func TestAuthorityAndSNI(t *testing.T) {
 			}
 			// Route the default dns:/// scheme to the local test server while
 			// preserving grpc-go's default :authority and SNI derivation.
-			p.dialOpts = append(p.dialOpts, grpc.WithResolvers(&staticAddrResolverBuilder{
+			resBuilder := &staticAddrResolverBuilder{
 				scheme: "dns",
 				addr:   ln.Addr().String(),
-			}))
+			}
+			p.dialOpts = append(p.dialOpts, grpc.WithResolvers(resBuilder))
 
 			tgt := p.targets[0]
 			if tt.ep != nil {
@@ -1231,6 +1241,13 @@ func TestAuthorityAndSNI(t *testing.T) {
 
 			result := runReq.Result.(*probeRunResult)
 			assert.Equal(t, int64(1), result.success.Int64(), "expected probe to succeed")
+
+			if tt.wantEndpoint != "" {
+				resBuilder.mu.Lock()
+				gotEndpoint := resBuilder.endpoint
+				resBuilder.mu.Unlock()
+				assert.Equal(t, tt.wantEndpoint, gotEndpoint, "dialed target endpoint mismatch")
+			}
 
 			captureSrv.mu.Lock()
 			gotAuthority, gotSNI := captureSrv.authority, captureSrv.sni
