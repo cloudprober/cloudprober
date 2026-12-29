@@ -37,6 +37,7 @@ type Endpoint struct {
 	LastUpdated time.Time
 	Port        int
 	IP          net.IP
+	ConnectTo   string
 }
 
 // Clone creates a deep copy of an Endpoint.
@@ -81,11 +82,13 @@ func (ep *Endpoint) Key(opts ...KeyOption) string {
 	}
 	sort.Strings(labelSlice)
 
-	ip := ""
+	addr := ""
 	if ep.IP != nil {
-		ip = ep.IP.String()
+		addr = ep.IP.String()
+	} else if ep.ConnectTo != "" {
+		addr = ep.ConnectTo
 	}
-	return strings.Join(append([]string{ep.Name, ip, strconv.Itoa(ep.Port)}, labelSlice...), "_")
+	return strings.Join(append([]string{ep.Name, addr, strconv.Itoa(ep.Port)}, labelSlice...), "_")
 }
 
 // Lister should implement the ListEndpoints method.
@@ -117,14 +120,22 @@ func EndpointsFromNames(names []string) []Endpoint {
 // and for discovered resources whose address is a hostname rather than an IP.
 const HostLabel = "__cp_host__"
 
-// Host returns the host to connect to, or to resolve, for the endpoint if it
-// doesn't have an IP address: the value of HostLabel if set, otherwise the
-// endpoint name.
+// Host returns the logical host for the endpoint: the value of HostLabel if
+// set, otherwise the endpoint name.
 func (ep *Endpoint) Host() string {
 	if h := ep.Labels[HostLabel]; h != "" {
 		return h
 	}
 	return ep.Name
+}
+
+// ConnectHost returns the host to connect to for the endpoint: ConnectTo if
+// set, otherwise Host().
+func (ep *Endpoint) ConnectHost() string {
+	if ep.ConnectTo != "" {
+		return ep.ConnectTo
+	}
+	return ep.Host()
 }
 
 // Dst return the "dst" label for the endpoint
@@ -148,8 +159,9 @@ func WithNameOverride(nameOverride string) ResolverOption {
 }
 
 // Resolve resolves endpoint to an IP address. If endpoint has an embedded IP
-// address it uses that, otherwise it resolves ep.Host() using the given
-// resolver.
+// address it uses that; otherwise if ConnectTo is set it resolves ConnectTo;
+// otherwise it resolves the name override (if provided) or ep.Host() using the
+// given resolver.
 func (ep *Endpoint) Resolve(ipVersion int, resolver Resolver, opts ...ResolverOption) (net.IP, error) {
 	ro := &resolverOptions{}
 	for _, opt := range opts {
@@ -165,7 +177,15 @@ func (ep *Endpoint) Resolve(ipVersion int, resolver Resolver, opts ...ResolverOp
 	}
 
 	name := ep.Host()
-	if ro.nameOverride != "" {
+	if ep.ConnectTo != "" {
+		if ip := net.ParseIP(ep.ConnectTo); ip != nil {
+			if ipVersion == 0 || iputils.IPVersion(ip) == ipVersion {
+				return ip, nil
+			}
+			return nil, fmt.Errorf("no IPv%d address (IP: %s) for %s, you may need to set probe's ip_version field to match your targets", ipVersion, ip.String(), ep.Name)
+		}
+		name = ep.ConnectTo
+	} else if ro.nameOverride != "" {
 		name = ro.nameOverride
 	}
 	if resolver == nil {
@@ -208,12 +228,35 @@ func FromProtoMessage(endpointspb []*endpointpb.Endpoint) ([]Endpoint, error) {
 	timestamp := time.Now()
 
 	for _, pb := range endpointspb {
+		if pb.GetIp() != "" && pb.GetConnectTo() != "" {
+			return nil, fmt.Errorf("endpoint %q: ip and connect_to are mutually exclusive", pb.GetName())
+		}
+
 		ep := Endpoint{
 			Name:        pb.GetName(),
 			Labels:      pb.GetLabels(),
-			IP:          net.ParseIP(pb.GetIp()),
 			Port:        int(pb.GetPort()),
 			LastUpdated: timestamp,
+		}
+
+		if pb.GetIp() != "" {
+			ip := net.ParseIP(pb.GetIp())
+			if ip == nil {
+				return nil, fmt.Errorf("endpoint %q: invalid IP address %q (use connect_to for hostnames)", pb.GetName(), pb.GetIp())
+			}
+			ep.IP = ip
+		}
+
+		if ct := pb.GetConnectTo(); ct != "" {
+			if net.ParseIP(ct) == nil {
+				if _, _, err := net.SplitHostPort(ct); err == nil {
+					return nil, fmt.Errorf("endpoint %q: connect_to %q must not include a port; use the port field instead", pb.GetName(), ct)
+				}
+				if strings.ContainsAny(ct, "/?#@: \t\r\n") {
+					return nil, fmt.Errorf("endpoint %q: invalid connect_to host %q", pb.GetName(), ct)
+				}
+			}
+			ep.ConnectTo = ct
 		}
 
 		if pb.GetUrl() != "" {

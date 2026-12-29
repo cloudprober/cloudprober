@@ -969,6 +969,37 @@ func TestClientsForTarget(t *testing.T) {
 			wantNumClients:      2,
 			tlsConfigServerName: "manugarg.com",
 		},
+		{
+			name: "https_server_name_with_connect_to",
+			conf: &configpb.ProbeConf{
+				RequestsPerProbe: proto.Int32(1),
+			},
+			baseTransport: http.DefaultTransport.(*http.Transport),
+			https:         true,
+			target: endpoint.Endpoint{
+				Name:      "web1.example.com",
+				ConnectTo: "origin-1.internal.example.com",
+			},
+			wantNumClients:      1,
+			tlsConfigServerName: "web1.example.com",
+		},
+		{
+			name: "https_server_name_from_fqdn_with_connect_to",
+			conf: &configpb.ProbeConf{
+				RequestsPerProbe: proto.Int32(1),
+			},
+			baseTransport: http.DefaultTransport.(*http.Transport),
+			target: endpoint.Endpoint{
+				Name:      "ingress_foo",
+				ConnectTo: "alb.example.com",
+				Labels: map[string]string{
+					"__cp_scheme__": "https",
+					"fqdn":          "foo.bar.com",
+				},
+			},
+			wantNumClients:      1,
+			tlsConfigServerName: "foo.bar.com",
+		},
 	}
 
 	for _, tt := range tests {

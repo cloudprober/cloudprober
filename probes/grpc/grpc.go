@@ -330,8 +330,15 @@ func (p *Probe) Init(name string, opts *options.Options) error {
 	return nil
 }
 
+func (p *Probe) targetPort(target endpoint.Endpoint) int {
+	if p.c.GetPort() != 0 {
+		return int(p.c.GetPort())
+	}
+	return target.Port
+}
+
 func (p *Probe) connectionString(target endpoint.Endpoint) string {
-	addr := target.Host()
+	addr := target.ConnectHost()
 
 	if target.IP != nil {
 		if p.opts.IPVersion == 0 || iputils.IPVersion(target.IP) == p.opts.IPVersion {
@@ -341,11 +348,7 @@ func (p *Probe) connectionString(target endpoint.Endpoint) string {
 		}
 	}
 
-	port := target.Port
-	if p.c.GetPort() != 0 {
-		port = int(p.c.GetPort())
-	}
-	if port != 0 {
+	if port := p.targetPort(target); port != 0 {
 		addr = net.JoinHostPort(addr, strconv.Itoa(port))
 	}
 
@@ -372,7 +375,15 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 	// fluid, and come and go, but for  aprober it's important that
 	// connection is established before we start sending RPCs. We'll get a
 	// much better error message if connection fails.
-	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, p.dialOpts...)
+	dialOpts := p.dialOpts
+	if target.ConnectTo != "" && p.c.GetTlsConfig().GetServerName() == "" {
+		authority := target.Host()
+		if port := p.targetPort(target); port != 0 {
+			authority = net.JoinHostPort(authority, strconv.Itoa(port))
+		}
+		dialOpts = append(slices.Clone(p.dialOpts), grpc.WithAuthority(authority))
+	}
+	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
 }
 
 func (p *Probe) getConn(ctx context.Context, target endpoint.Endpoint, targetKey string, l *logger.Logger) (*grpc.ClientConn, error) {

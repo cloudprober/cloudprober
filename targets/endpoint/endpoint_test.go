@@ -50,6 +50,7 @@ func TestKey(t *testing.T) {
 		port         int
 		labels       map[string]string
 		ip           net.IP
+		connectTo    string
 		ignoreLabels []string
 		key          string
 	}{
@@ -80,12 +81,19 @@ func TestKey(t *testing.T) {
 			labels: map[string]string{"dc": "xx", "app": "cloudprober"},
 			key:    "t1__80_app:cloudprober_dc:xx",
 		},
+		{
+			name:      "t1",
+			port:      443,
+			connectTo: "origin.internal",
+			key:       "t1_origin.internal_443",
+		},
 	} {
 		ep := Endpoint{
-			Name:   test.name,
-			Port:   test.port,
-			IP:     test.ip,
-			Labels: test.labels,
+			Name:      test.name,
+			Port:      test.port,
+			IP:        test.ip,
+			ConnectTo: test.connectTo,
+			Labels:    test.labels,
 		}
 		t.Run(fmt.Sprintf("%v", ep), func(t *testing.T) {
 			var opts []KeyOption
@@ -104,6 +112,13 @@ func TestEndpointHost(t *testing.T) {
 	assert.Equal(t, "ep-1", (&Endpoint{Name: "ep-1"}).Host())
 	assert.Equal(t, "ep-1", (&Endpoint{Name: "ep-1", Labels: map[string]string{HostLabel: ""}}).Host())
 	assert.Equal(t, "lb.example.com", (&Endpoint{Name: "ep-1", Labels: map[string]string{HostLabel: "lb.example.com"}}).Host())
+}
+
+func TestEndpointConnectHost(t *testing.T) {
+	assert.Equal(t, "ep-1", (&Endpoint{Name: "ep-1"}).ConnectHost())
+	assert.Equal(t, "lb.example.com", (&Endpoint{Name: "ep-1", Labels: map[string]string{HostLabel: "lb.example.com"}}).ConnectHost())
+	assert.Equal(t, "origin.internal", (&Endpoint{Name: "ep-1", ConnectTo: "origin.internal"}).ConnectHost())
+	assert.Equal(t, "origin.internal", (&Endpoint{Name: "ep-1", Labels: map[string]string{HostLabel: "lb.example.com"}, ConnectTo: "origin.internal"}).ConnectHost())
 }
 
 func TestEndpointDst(t *testing.T) {
@@ -280,6 +295,132 @@ func TestFromProtoMessage(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "connect_to hostname and ip",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin-1.internal.example.com"),
+				},
+				{
+					Name:      proto.String("web2.example.com"),
+					ConnectTo: proto.String("192.0.2.10"),
+				},
+				{
+					Name:      proto.String("web3.example.com"),
+					ConnectTo: proto.String("2001:db8::1"),
+				},
+				{
+					Name:      proto.String("frontend_canary"),
+					Url:       proto.String("https://web.example.com/health"),
+					ConnectTo: proto.String("canary.internal.example.com"),
+				},
+			},
+			want: []Endpoint{
+				{
+					Name:      "web1.example.com",
+					ConnectTo: "origin-1.internal.example.com",
+				},
+				{
+					Name:      "web2.example.com",
+					ConnectTo: "192.0.2.10",
+				},
+				{
+					Name:      "web3.example.com",
+					ConnectTo: "2001:db8::1",
+				},
+				{
+					Name:      "frontend_canary",
+					ConnectTo: "canary.internal.example.com",
+					Labels: map[string]string{
+						"__cp_scheme__": "https",
+						"__cp_host__":   "web.example.com",
+						"__cp_path__":   "/health",
+					},
+				},
+			},
+		},
+		{
+			name: "ip and connect_to mutually exclusive",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					Ip:        proto.String("192.0.2.10"),
+					ConnectTo: proto.String("origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid ip rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name: proto.String("web1.example.com"),
+					Ip:   proto.String("origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to with port rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin.internal:8443"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to ipv6 with port rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("[2001:db8::1]:8443"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to url rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("https://origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to query fragment userinfo rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("user@origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to query rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin.internal?a=1"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to fragment rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin.internal#frag"),
+				},
+			},
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -372,6 +513,30 @@ func TestEndpointResolve(t *testing.T) {
 			ep:      Endpoint{Name: "host0"},
 			opts:    []ResolverOption{WithNameOverride("host3")},
 			wantErr: true,
+		},
+		{
+			name:   "connect_to_overrides_name_and_host_label",
+			ep:     Endpoint{Name: "host0", Labels: map[string]string{HostLabel: "host2"}, ConnectTo: "host1"},
+			wantIP: "10.10.3.4",
+		},
+		{
+			name:   "connect_to_overrides_name_override",
+			ep:     Endpoint{Name: "host0", ConnectTo: "host1"},
+			opts:   []ResolverOption{WithNameOverride("host2")},
+			wantIP: "10.10.3.4",
+		},
+		{
+			name:        "connect_to_ip_literal_with_nil_resolver",
+			ep:          Endpoint{Name: "host0", ConnectTo: "192.0.2.10"},
+			nilResolver: true,
+			wantIP:      "192.0.2.10",
+		},
+		{
+			name:        "connect_to_ip_literal_version_mismatch",
+			ep:          Endpoint{Name: "host0", ConnectTo: "192.0.2.10"},
+			ipVersion:   6,
+			nilResolver: true,
+			wantErr:     true,
 		},
 	}
 	for _, tt := range tests {

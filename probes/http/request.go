@@ -299,6 +299,9 @@ func (p *Probe) dynamicHeaderAttrs(req *http.Request) []slog.Attr {
 
 func (p *Probe) urlHostAndIPLabel(target endpoint.Endpoint, host string) (string, string, error) {
 	if !p.resolveFirst(target) {
+		if target.ConnectTo != "" {
+			return handleIPv6(target.ConnectTo), "", nil
+		}
 		return host, "", nil
 	}
 

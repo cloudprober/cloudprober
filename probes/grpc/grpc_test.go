@@ -848,6 +848,20 @@ func TestConnectionString(t *testing.T) {
 			},
 			want: "dns:///[2001:db8::1]:8443",
 		},
+		{
+			name: "connect_to_hostname",
+			probe: &Probe{
+				c: &configpb.ProbeConf{
+					Port: proto.Int32(443),
+				},
+				opts: &options.Options{},
+			},
+			target: endpoint.Endpoint{
+				Name:      "api.example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			want: "dns:///origin.internal.example.com:443",
+		},
 	}
 
 	for _, tt := range tests {
@@ -977,11 +991,16 @@ func TestDefaultServiceConfig(t *testing.T) {
 }
 
 type staticAddrResolverBuilder struct {
-	scheme string
-	addr   string
+	scheme   string
+	addr     string
+	mu       sync.Mutex
+	endpoint string
 }
 
-func (b *staticAddrResolverBuilder) Build(_ grpcresolver.Target, cc grpcresolver.ClientConn, _ grpcresolver.BuildOptions) (grpcresolver.Resolver, error) {
+func (b *staticAddrResolverBuilder) Build(target grpcresolver.Target, cc grpcresolver.ClientConn, _ grpcresolver.BuildOptions) (grpcresolver.Resolver, error) {
+	b.mu.Lock()
+	b.endpoint = target.Endpoint()
+	b.mu.Unlock()
 	cc.UpdateState(grpcresolver.State{
 		Addresses: []grpcresolver.Address{{Addr: b.addr}},
 	})
@@ -1046,8 +1065,10 @@ func TestAuthorityAndSNI(t *testing.T) {
 	tests := []struct {
 		name          string
 		target        string
+		ep            *endpoint.Endpoint
 		probeConf     *configpb.ProbeConf
 		useTLS        bool
+		wantEndpoint  string
 		wantAuthority string
 		wantSNI       string
 	}{
@@ -1114,6 +1135,81 @@ func TestAuthorityAndSNI(t *testing.T) {
 			wantAuthority: "override.example.com",
 			wantSNI:       "override.example.com",
 		},
+		{
+			name:   "connect_to_hostname_default_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com",
+			wantAuthority: "example.com",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_hostname_explicit_target_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				Port:      8443,
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com:8443",
+			wantAuthority: "example.com:8443",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_ip_with_probe_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "127.0.0.1",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				Port:   proto.Int32(9090),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "127.0.0.1:9090",
+			wantAuthority: "example.com:9090",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_dials_override_with_tls_server_name",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+					ServerName:            proto.String("override.example.com"),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com",
+			wantAuthority: "override.example.com",
+			wantSNI:       "override.example.com",
+		},
 	}
 
 	cert := selfSignedTLSCert(t)
@@ -1148,18 +1244,30 @@ func TestAuthorityAndSNI(t *testing.T) {
 			}
 			// Route the default dns:/// scheme to the local test server while
 			// preserving grpc-go's default :authority and SNI derivation.
-			p.dialOpts = append(p.dialOpts, grpc.WithResolvers(&staticAddrResolverBuilder{
+			resBuilder := &staticAddrResolverBuilder{
 				scheme: "dns",
 				addr:   ln.Addr().String(),
-			}))
+			}
+			p.dialOpts = append(p.dialOpts, grpc.WithResolvers(resBuilder))
 
-			runReq := &sched.RunProbeForTargetRequest{Target: p.targets[0]}
+			tgt := p.targets[0]
+			if tt.ep != nil {
+				tgt = *tt.ep
+			}
+			runReq := &sched.RunProbeForTargetRequest{Target: tgt}
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			p.runProbeForTargetAndConnIndex(ctx, runReq)
 
 			result := runReq.Result.(*probeRunResult)
 			assert.Equal(t, int64(1), result.success.Int64(), "expected probe to succeed")
+
+			if tt.wantEndpoint != "" {
+				resBuilder.mu.Lock()
+				gotEndpoint := resBuilder.endpoint
+				resBuilder.mu.Unlock()
+				assert.Equal(t, tt.wantEndpoint, gotEndpoint, "dialed target endpoint mismatch")
+			}
 
 			captureSrv.mu.Lock()
 			gotAuthority, gotSNI := captureSrv.authority, captureSrv.sni

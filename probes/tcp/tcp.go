@@ -225,7 +225,7 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 
 	result.total++
 
-	host := target.Host()
+	host := target.ConnectHost()
 	ipLabel := ""
 
 	resolveFirst := false

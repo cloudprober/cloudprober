@@ -59,8 +59,10 @@ ports here for port-aware probes).
 You can specify more detailed targets using the
 [`endpoint`](/docs/config/targets/#cloudprober_targets_TargetsDef) field. Using
 endpoints, you can specify the URL directly in the target definition, or set an
-explicit `ip` to override DNS resolution while still using the hostname for the
-HTTP `Host` header, TLS `ServerName` (SNI), and `dst` metric label.
+explicit `ip` or `connect_to` (similar to `curl --connect-to`, accepting either
+a hostname or an IP) to override where probes connect while still using the
+endpoint's hostname for the HTTP `Host` header, TLS `ServerName` (SNI), and
+`dst` metric label.
 
 ```shell
 probe {
@@ -74,11 +76,18 @@ probe {
       url: "https://web.example.com/url1"
     }
     endpoint {
-      # Override DNS resolution: connects to 192.0.2.10 directly while still
-      # using "web1.example.com" for the HTTP Host header, TLS ServerName (SNI)
-      # when using HTTPS, and the dst label in metrics.
+      # Override DNS resolution with an IP: connects to 192.0.2.10 directly
+      # while still using "web1.example.com" for the HTTP Host header, TLS
+      # ServerName (SNI) when using HTTPS, and the dst label in metrics.
       name: "web1.example.com"
       ip: "192.0.2.10"
+    }
+    endpoint {
+      # Override the connection target with another hostname (or IP), similar
+      # to `curl --connect-to`: connects to origin-1.internal.example.com while
+      # still using "web2.example.com" for Host, TLS ServerName (SNI), and dst.
+      name: "web2.example.com"
+      connect_to: "origin-1.internal.example.com"
     }
     endpoint {
       # This will probe http://cms.example.com, target will show up as
@@ -163,6 +172,7 @@ TODO: Add more details on GCP targets.
 | Field Or Label                  | Probe Type                                   | Configuration                                                                                                                                                                |
 | ------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `port`                          | Port aware probes (HTTP, DNS, TCP, UDP, etc) | If a target has an associated port, for example, a Kubernetes endpoint, it will automatically be used for probing unless a port has been explicitly configured in the probe. |
+| `connect_to`                    | HTTP, TCP, DNS, gRPC, ping, UDP, SQL, external | Overrides the host or IP address that probes connect to (or resolve), while preserving the endpoint's logical hostname for metrics (`dst`), HTTP `Host` header, gRPC `:authority`, and TLS `ServerName` (SNI). |
 | `relative_url` or `__cp_path__` | HTTP                                         | If an explicit relative URL is not set in the config, HTTP probe will use target's `relative_url` or `__cp_path__` label (in that order) if set.                              |
 | `fqdn` or `__cp_host__`         | HTTP                                         | HTTP probe will use target's `fqdn` or `__cp_host__` label (in that order) as URL-host and Host header if set and if Host header has not been configured explicitly.          |
 | `__cp_host__`                   | TCP, DNS, gRPC, ping, UDP, SQL, external     | If the target has no IP address, these probes connect to (or resolve) the target's `__cp_host__` label instead of its name. TCP and SQL (PostgreSQL) probes also use it as the default TLS server name. |
