@@ -849,10 +849,38 @@ func TestConnectToRequest(t *testing.T) {
 	})
 
 	t.Run("with_resolve_first", func(t *testing.T) {
+		p := &Probe{}
+		opts := options.DefaultOptions()
+		opts.IPVersion = 4
+		opts.Targets = &mapTargets{
+			ips: map[string]net.IP{
+				"origin.internal": net.ParseIP("192.0.2.10"),
+				"foo.bar.com":     net.ParseIP("192.0.2.99"),
+			},
+		}
+		opts.ProbeConf = &configpb.ProbeConf{
+			ResolveFirst: proto.Bool(true),
+			SchemeType:   &configpb.ProbeConf_Protocol{Protocol: configpb.ProbeConf_HTTPS},
+		}
+		assert.NoError(t, p.Init("test", opts))
+
+		// Verify ConnectTo ("origin.internal" -> 192.0.2.10) is resolved
+		// instead of fqdn ("foo.bar.com" -> 192.0.2.99).
+		req, err := p.httpRequestForTarget(endpoint.Endpoint{
+			Name:      "ingress_foo",
+			ConnectTo: "origin.internal",
+			Labels:    map[string]string{"fqdn": "foo.bar.com"},
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "https://192.0.2.10", req.URL.String())
+		assert.Equal(t, "foo.bar.com", req.Host)
+	})
+
+	t.Run("rds_hostname_ip_with_fqdn", func(t *testing.T) {
 		lr := func(context.Context, *rdspb.ListResourcesRequest) (*rdspb.ListResourcesResponse, error) {
 			return &rdspb.ListResourcesResponse{Resources: []*rdspb.Resource{{
 				Name:   proto.String("ingress_foo"),
-				Ip:     proto.String("127.0.0.1"),
+				Ip:     proto.String("alb.internal.example.com"),
 				Port:   proto.Int32(443),
 				Labels: map[string]string{"fqdn": "foo.bar.com", "__cp_scheme__": "https"},
 			}}}, nil
@@ -862,23 +890,28 @@ func TestConnectToRequest(t *testing.T) {
 
 		p := &Probe{}
 		opts := options.DefaultOptions()
-		opts.IPVersion = 4
 		opts.Targets = client
-		opts.ProbeConf = &configpb.ProbeConf{
-			ResolveFirst: proto.Bool(true),
-			SchemeType:   &configpb.ProbeConf_Protocol{Protocol: configpb.ProbeConf_HTTPS},
-		}
+		opts.ProbeConf = &configpb.ProbeConf{}
 		assert.NoError(t, p.Init("test", opts))
 
-		// ConnectTo is an IP literal here so DNS resolution resolves it without
-		// touching real DNS, verifying ConnectTo takes precedence over fqdn.
-		req, err := p.httpRequestForTarget(endpoint.Endpoint{
-			Name:      "ingress_foo",
-			ConnectTo: "127.0.0.1",
-			Labels:    map[string]string{"fqdn": "foo.bar.com"},
-		})
+		eps := client.ListEndpoints()
+		assert.Len(t, eps, 1)
+		req, err := p.httpRequestForTarget(eps[0])
 		assert.NoError(t, err)
-		assert.Equal(t, "https://127.0.0.1", req.URL.String())
-		assert.Equal(t, "foo.bar.com", req.Host)
+		assert.Equal(t, "https://alb.internal.example.com:443", req.URL.String())
+		assert.Equal(t, "foo.bar.com:443", req.Host)
 	})
+}
+
+type mapTargets struct {
+	ips map[string]net.IP
+}
+
+func (m *mapTargets) ListEndpoints() []endpoint.Endpoint { return nil }
+
+func (m *mapTargets) Resolve(name string, _ int) (net.IP, error) {
+	if ip, ok := m.ips[name]; ok {
+		return ip, nil
+	}
+	return nil, fmt.Errorf("unexpected lookup: %s", name)
 }

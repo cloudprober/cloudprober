@@ -322,12 +322,12 @@ func TestFromProtoMessage(t *testing.T) {
 					ConnectTo: "origin-1.internal.example.com",
 				},
 				{
-					Name: "web2.example.com",
-					IP:   net.ParseIP("192.0.2.10"),
+					Name:      "web2.example.com",
+					ConnectTo: "192.0.2.10",
 				},
 				{
-					Name: "web3.example.com",
-					IP:   net.ParseIP("2001:db8::1"),
+					Name:      "web3.example.com",
+					ConnectTo: "2001:db8::1",
 				},
 				{
 					Name:      "frontend_canary",
@@ -387,6 +387,36 @@ func TestFromProtoMessage(t *testing.T) {
 				{
 					Name:      proto.String("web1.example.com"),
 					ConnectTo: proto.String("https://origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to query fragment userinfo rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("user@origin.internal"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to query rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin.internal?a=1"),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "connect_to fragment rejected",
+			endpointspb: []*endpointpb.Endpoint{
+				{
+					Name:      proto.String("web1.example.com"),
+					ConnectTo: proto.String("origin.internal#frag"),
 				},
 			},
 			wantErr: true,
@@ -494,6 +524,19 @@ func TestEndpointResolve(t *testing.T) {
 			ep:     Endpoint{Name: "host0", ConnectTo: "host1"},
 			opts:   []ResolverOption{WithNameOverride("host2")},
 			wantIP: "10.10.3.4",
+		},
+		{
+			name:        "connect_to_ip_literal_with_nil_resolver",
+			ep:          Endpoint{Name: "host0", ConnectTo: "192.0.2.10"},
+			nilResolver: true,
+			wantIP:      "192.0.2.10",
+		},
+		{
+			name:        "connect_to_ip_literal_version_mismatch",
+			ep:          Endpoint{Name: "host0", ConnectTo: "192.0.2.10"},
+			ipVersion:   6,
+			nilResolver: true,
+			wantErr:     true,
 		},
 	}
 	for _, tt := range tests {

@@ -1060,6 +1060,7 @@ func TestAuthorityAndSNI(t *testing.T) {
 	tests := []struct {
 		name          string
 		target        string
+		ep            *endpoint.Endpoint
 		probeConf     *configpb.ProbeConf
 		useTLS        bool
 		wantAuthority string
@@ -1128,6 +1129,58 @@ func TestAuthorityAndSNI(t *testing.T) {
 			wantAuthority: "override.example.com",
 			wantSNI:       "override.example.com",
 		},
+		{
+			name:   "connect_to_hostname_preserves_authority_and_sni",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "example.com",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_ip_preserves_authority_and_sni",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "127.0.0.1",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "example.com",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_with_explicit_tls_server_name",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+					ServerName:            proto.String("override.example.com"),
+				},
+			},
+			useTLS:        true,
+			wantAuthority: "override.example.com",
+			wantSNI:       "override.example.com",
+		},
 	}
 
 	cert := selfSignedTLSCert(t)
@@ -1167,7 +1220,11 @@ func TestAuthorityAndSNI(t *testing.T) {
 				addr:   ln.Addr().String(),
 			}))
 
-			runReq := &sched.RunProbeForTargetRequest{Target: p.targets[0]}
+			tgt := p.targets[0]
+			if tt.ep != nil {
+				tgt = *tt.ep
+			}
+			runReq := &sched.RunProbeForTargetRequest{Target: tgt}
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			p.runProbeForTargetAndConnIndex(ctx, runReq)

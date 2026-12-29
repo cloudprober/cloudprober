@@ -178,6 +178,12 @@ func (ep *Endpoint) Resolve(ipVersion int, resolver Resolver, opts ...ResolverOp
 
 	name := ep.Host()
 	if ep.ConnectTo != "" {
+		if ip := net.ParseIP(ep.ConnectTo); ip != nil {
+			if ipVersion == 0 || iputils.IPVersion(ip) == ipVersion {
+				return ip, nil
+			}
+			return nil, fmt.Errorf("no IPv%d address (IP: %s) for %s, you may need to set probe's ip_version field to match your targets", ipVersion, ip.String(), ep.Name)
+		}
 		name = ep.ConnectTo
 	} else if ro.nameOverride != "" {
 		name = ro.nameOverride
@@ -242,17 +248,15 @@ func FromProtoMessage(endpointspb []*endpointpb.Endpoint) ([]Endpoint, error) {
 		}
 
 		if ct := pb.GetConnectTo(); ct != "" {
-			if ip := net.ParseIP(ct); ip != nil {
-				ep.IP = ip
-			} else {
+			if net.ParseIP(ct) == nil {
 				if _, _, err := net.SplitHostPort(ct); err == nil {
 					return nil, fmt.Errorf("endpoint %q: connect_to %q must not include a port; use the port field instead", pb.GetName(), ct)
 				}
-				if strings.ContainsAny(ct, "/: \t\r\n") {
+				if strings.ContainsAny(ct, "/?#@: \t\r\n") {
 					return nil, fmt.Errorf("endpoint %q: invalid connect_to host %q", pb.GetName(), ct)
 				}
-				ep.ConnectTo = ct
 			}
+			ep.ConnectTo = ct
 		}
 
 		if pb.GetUrl() != "" {
