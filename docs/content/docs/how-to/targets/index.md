@@ -59,8 +59,10 @@ ports here for port-aware probes).
 You can specify more detailed targets using the
 [`endpoint`](/docs/config/targets/#cloudprober_targets_TargetsDef) field. Using
 endpoints, you can specify the URL directly in the target definition, or set an
-explicit `ip` to override DNS resolution while still using the hostname for the
-HTTP `Host` header, TLS `ServerName` (SNI), and `dst` metric label.
+explicit `ip` or `connect_to` (similar to `curl --connect-to`, accepting either
+a hostname or an IP) to override where probes connect while still using the
+endpoint's hostname for the HTTP `Host` header, TLS `ServerName` (SNI), and
+`dst` metric label.
 
 ```shell
 probe {
@@ -74,11 +76,18 @@ probe {
       url: "https://web.example.com/url1"
     }
     endpoint {
-      # Override DNS resolution: connects to 192.0.2.10 directly while still
-      # using "web1.example.com" for the HTTP Host header, TLS ServerName (SNI)
-      # when using HTTPS, and the dst label in metrics.
+      # Override DNS resolution with an IP: connects to 192.0.2.10 directly
+      # while still using "web1.example.com" for the HTTP Host header, TLS
+      # ServerName (SNI) when using HTTPS, and the dst label in metrics.
       name: "web1.example.com"
       ip: "192.0.2.10"
+    }
+    endpoint {
+      # Override the connection target with another hostname (or IP), similar
+      # to `curl --connect-to`: connects to origin-1.internal.example.com while
+      # still using "web2.example.com" for Host, TLS ServerName (SNI), and dst.
+      name: "web2.example.com"
+      connect_to: "origin-1.internal.example.com"
     }
     endpoint {
       # This will probe http://cms.example.com, target will show up as

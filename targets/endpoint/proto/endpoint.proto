@@ -10,6 +10,7 @@ message Endpoint {
   required string name = 1;
 
   // Optional IP address. If not specified, endpoint name is DNS resolved.
+  // Mutually exclusive with `connect_to`.
   optional string ip = 2;
 
   // Endpoint port. If specified, this port will be used by the port-based
@@ -23,4 +24,11 @@ message Endpoint {
   // Endpoint labels. These labels can be exported as metrics labels using the
   // `additional_label` field in the probe configuration.
   map<string, string> labels = 5;
+
+  // Optional host or IP address to connect to instead of resolving the endpoint
+  // name or URL host, similar to `curl --connect-to`. When set, probes connect
+  // to this address while preserving the endpoint's name / URL host for metrics
+  // ("dst"), HTTP Host header, and TLS ServerName (SNI). Mutually exclusive
+  // with `ip`. Must not include a port (use the `port` field instead).
+  optional string connect_to = 6;
 }

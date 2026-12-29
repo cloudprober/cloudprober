@@ -611,10 +611,10 @@ func (p *Probe) httpClient(target endpoint.Endpoint) *http.Client {
 	if ht, ok := p.baseTransport.(*http.Transport); ok {
 		t := ht.Clone()
 
-		// If we're resolving target first, url.Host will be an IP address.
-		// In that case, we need to set ServerName in TLSClientConfig to
-		// the actual hostname.
-		if p.schemeForTarget(target) == "https" && p.resolveFirst(target) {
+		// If we're resolving target first or using connect_to, url.Host differs
+		// from the target's logical hostname. Set ServerName in TLSClientConfig
+		// to the actual hostname for SNI and certificate verification.
+		if p.schemeForTarget(target) == "https" && (p.resolveFirst(target) || target.ConnectTo != "") {
 			if t.TLSClientConfig == nil {
 				t.TLSClientConfig = &tls.Config{}
 			}

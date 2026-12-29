@@ -316,7 +316,7 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 	result.total.IncBy(int64(p.c.GetRequestsPerProbe()))
 
 	ipLabel := ""
-	fullTarget := net.JoinHostPort(target.Host(), strconv.Itoa(port))
+	fullTarget := net.JoinHostPort(target.ConnectHost(), strconv.Itoa(port))
 
 	resolveFirst := false
 	if p.c.ResolveFirst != nil {
@@ -333,11 +333,11 @@ func (p *Probe) runProbe(ctx context.Context, runReq *sched.RunProbeForTargetReq
 		}
 		ipLabel = ip.String()
 		fullTarget = net.JoinHostPort(ip.String(), strconv.Itoa(port))
-		// When dialing a resolved IP over TLS, preserve the target hostname
-		// for SNI and certificate verification.
-		if p.c.GetDnsProto() == configpb.DNSProto_TCP_TLS {
-			client = client.withServerName(target.Host())
-		}
+	}
+	// When dialing a resolved IP or connect_to override over TLS, preserve
+	// the target hostname for SNI and certificate verification.
+	if (resolveFirst || target.ConnectTo != "") && p.c.GetDnsProto() == configpb.DNSProto_TCP_TLS {
+		client = client.withServerName(target.Host())
 	}
 
 	for _, al := range p.opts.AdditionalLabels {

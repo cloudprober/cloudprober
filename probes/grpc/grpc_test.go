@@ -848,6 +848,20 @@ func TestConnectionString(t *testing.T) {
 			},
 			want: "dns:///[2001:db8::1]:8443",
 		},
+		{
+			name: "connect_to_hostname",
+			probe: &Probe{
+				c: &configpb.ProbeConf{
+					Port: proto.Int32(443),
+				},
+				opts: &options.Options{},
+			},
+			target: endpoint.Endpoint{
+				Name:      "api.example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			want: "dns:///origin.internal.example.com:443",
+		},
 	}
 
 	for _, tt := range tests {

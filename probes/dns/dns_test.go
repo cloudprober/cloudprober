@@ -403,6 +403,16 @@ func TestTCPTLSServerName(t *testing.T) {
 			wantSuccess:    1,
 			wantServerName: "",
 		},
+		{
+			name:     "tcp_tls_connect_to",
+			dnsProto: configpb.DNSProto_TCP_TLS,
+			target: endpoint.Endpoint{
+				Name:      "dns.example.com",
+				ConnectTo: "8.8.8.8",
+			},
+			wantSuccess:    1,
+			wantServerName: "dns.example.com",
+		},
 	}
 
 	for _, test := range tests {

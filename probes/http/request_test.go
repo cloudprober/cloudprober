@@ -809,3 +809,76 @@ func TestResolveFirstHostLabelRDS(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:80", req.URL.String())
 	assert.Equal(t, "127.0.0.1:80", req.Host)
 }
+
+func TestConnectToRequest(t *testing.T) {
+	t.Run("without_resolve_first", func(t *testing.T) {
+		p := &Probe{}
+		opts := options.DefaultOptions()
+		opts.ProbeConf = &configpb.ProbeConf{
+			SchemeType: &configpb.ProbeConf_Protocol{Protocol: configpb.ProbeConf_HTTPS},
+		}
+		assert.NoError(t, p.Init("test", opts))
+
+		req, err := p.httpRequestForTarget(endpoint.Endpoint{
+			Name:      "web1.example.com",
+			ConnectTo: "origin-1.internal.example.com",
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "https://origin-1.internal.example.com", req.URL.String())
+		assert.Equal(t, "web1.example.com", req.Host)
+	})
+
+	t.Run("url_target_without_resolve_first", func(t *testing.T) {
+		p := &Probe{}
+		opts := options.DefaultOptions()
+		opts.ProbeConf = &configpb.ProbeConf{}
+		assert.NoError(t, p.Init("test", opts))
+
+		req, err := p.httpRequestForTarget(endpoint.Endpoint{
+			Name:      "frontend_canary",
+			ConnectTo: "origin-1.internal.example.com",
+			Labels: map[string]string{
+				"__cp_scheme__": "https",
+				"__cp_host__":   "web.example.com",
+				"__cp_path__":   "/health",
+			},
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "https://origin-1.internal.example.com/health", req.URL.String())
+		assert.Equal(t, "web.example.com", req.Host)
+	})
+
+	t.Run("with_resolve_first", func(t *testing.T) {
+		lr := func(context.Context, *rdspb.ListResourcesRequest) (*rdspb.ListResourcesResponse, error) {
+			return &rdspb.ListResourcesResponse{Resources: []*rdspb.Resource{{
+				Name:   proto.String("ingress_foo"),
+				Ip:     proto.String("127.0.0.1"),
+				Port:   proto.Int32(443),
+				Labels: map[string]string{"fqdn": "foo.bar.com", "__cp_scheme__": "https"},
+			}}}, nil
+		}
+		client, err := rdsclient.New(&rdsclientpb.ClientConf{Request: &rdspb.ListResourcesRequest{}, ReEvalSec: proto.Int32(0)}, lr, nil)
+		assert.NoError(t, err)
+
+		p := &Probe{}
+		opts := options.DefaultOptions()
+		opts.IPVersion = 4
+		opts.Targets = client
+		opts.ProbeConf = &configpb.ProbeConf{
+			ResolveFirst: proto.Bool(true),
+			SchemeType:   &configpb.ProbeConf_Protocol{Protocol: configpb.ProbeConf_HTTPS},
+		}
+		assert.NoError(t, p.Init("test", opts))
+
+		// ConnectTo is an IP literal here so DNS resolution resolves it without
+		// touching real DNS, verifying ConnectTo takes precedence over fqdn.
+		req, err := p.httpRequestForTarget(endpoint.Endpoint{
+			Name:      "ingress_foo",
+			ConnectTo: "127.0.0.1",
+			Labels:    map[string]string{"fqdn": "foo.bar.com"},
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "https://127.0.0.1", req.URL.String())
+		assert.Equal(t, "foo.bar.com", req.Host)
+	})
+}

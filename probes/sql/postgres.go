@@ -89,7 +89,7 @@ func (p *Probe) pgConnConfig(target endpoint.Endpoint) (*pgx.ConnConfig, error) 
 			return nil, fmt.Errorf("connection_string must be in key/value form and must not specify a host when the probe has a target; remove the host or use dummy_targets")
 		}
 
-		host := target.Host()
+		host := target.ConnectHost()
 		// Dial the target's IP if the targets provider supplies one (e.g. k8s,
 		// rds). Such target names are often not resolvable over DNS.
 		if target.IP != nil {
@@ -143,10 +143,10 @@ func (p *Probe) pgConnConfig(target endpoint.Endpoint) (*pgx.ConnConfig, error) 
 		}
 		cfg.TLSConfig = tlsCfg
 		cfg.Fallbacks = nil
-	} else if target.IP != nil {
-		// We dialed the target's IP above, so pgx derived TLS ServerName from
-		// the IP too; certificate verification must run against the target's
-		// name instead.
+	} else if target.IP != nil || target.ConnectTo != "" {
+		// We dialed the target's IP or connect_to host above, so pgx derived
+		// TLS ServerName from that address; certificate verification must run
+		// against the target's logical host instead.
 		setServerName(cfg.TLSConfig, target.Host())
 		for _, fb := range cfg.Fallbacks {
 			setServerName(fb.TLSConfig, target.Host())

@@ -391,3 +391,35 @@ func TestTLSServerNamePerTarget(t *testing.T) {
 	assert.NoError(t, p.connectAndHandshake(context.Background(), "a.example.com:443", "a.example.com", result))
 	assert.Equal(t, []string{"configured.example.com"}, gotNames)
 }
+
+func TestRunProbeConnectTo(t *testing.T) {
+	p := &Probe{}
+	opts := options.DefaultOptions()
+	opts.ProbeConf = &configpb.ProbeConf{
+		Port:         proto.Int32(443),
+		TlsHandshake: proto.Bool(true),
+	}
+	assert.NoError(t, p.Init("tcp_connect_to", opts))
+
+	var gotAddr, gotServerName string
+	p.dialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
+		gotAddr = addr
+		return &net.TCPConn{}, nil
+	}
+	p.handshakeContext = func(_ context.Context, _ net.Conn, cfg *tls.Config) error {
+		gotServerName = cfg.ServerName
+		return nil
+	}
+
+	runReq := &sched.RunProbeForTargetRequest{
+		Target: endpoint.Endpoint{
+			Name:      "web1.example.com",
+			ConnectTo: "origin-1.internal.example.com",
+		},
+	}
+	p.runProbe(context.Background(), runReq)
+
+	assert.Equal(t, "origin-1.internal.example.com:443", gotAddr)
+	assert.Equal(t, "web1.example.com", gotServerName)
+	assert.Equal(t, int64(1), runReq.Result.(*probeResult).success)
+}

@@ -27,6 +27,7 @@ type Endpoint struct {
 	// endpoint name and port name, if specified.
 	Name *string `protobuf:"bytes,1,req,name=name" json:"name,omitempty"`
 	// Optional IP address. If not specified, endpoint name is DNS resolved.
+	// Mutually exclusive with `connect_to`.
 	Ip *string `protobuf:"bytes,2,opt,name=ip" json:"ip,omitempty"`
 	// Endpoint port. If specified, this port will be used by the port-based
 	// probes (e.g.  TCP, HTTP), if probe's configuration doesn't specify a port.
@@ -36,7 +37,13 @@ type Endpoint struct {
 	Url *string `protobuf:"bytes,4,opt,name=url" json:"url,omitempty"`
 	// Endpoint labels. These labels can be exported as metrics labels using the
 	// `additional_label` field in the probe configuration.
-	Labels        map[string]string `protobuf:"bytes,5,rep,name=labels" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Labels map[string]string `protobuf:"bytes,5,rep,name=labels" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Optional host or IP address to connect to instead of resolving the endpoint
+	// name or URL host, similar to `curl --connect-to`. When set, probes connect
+	// to this address while preserving the endpoint's name / URL host for metrics
+	// ("dst"), HTTP Host header, and TLS ServerName (SNI). Mutually exclusive
+	// with `ip`. Must not include a port (use the `port` field instead).
+	ConnectTo     *string `protobuf:"bytes,6,opt,name=connect_to,json=connectTo" json:"connect_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -106,17 +113,26 @@ func (x *Endpoint) GetLabels() map[string]string {
 	return nil
 }
 
+func (x *Endpoint) GetConnectTo() string {
+	if x != nil && x.ConnectTo != nil {
+		return *x.ConnectTo
+	}
+	return ""
+}
+
 var File_github_com_cloudprober_cloudprober_targets_endpoint_proto_endpoint_proto protoreflect.FileDescriptor
 
 const file_github_com_cloudprober_cloudprober_targets_endpoint_proto_endpoint_proto_rawDesc = "" +
 	"\n" +
-	"Hgithub.com/cloudprober/cloudprober/targets/endpoint/proto/endpoint.proto\x12\x13cloudprober.targets\"\xd2\x01\n" +
+	"Hgithub.com/cloudprober/cloudprober/targets/endpoint/proto/endpoint.proto\x12\x13cloudprober.targets\"\xf1\x01\n" +
 	"\bEndpoint\x12\x12\n" +
 	"\x04name\x18\x01 \x02(\tR\x04name\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\tR\x02ip\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\x05R\x04port\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x12A\n" +
-	"\x06labels\x18\x05 \x03(\v2).cloudprober.targets.Endpoint.LabelsEntryR\x06labels\x1a9\n" +
+	"\x06labels\x18\x05 \x03(\v2).cloudprober.targets.Endpoint.LabelsEntryR\x06labels\x12\x1d\n" +
+	"\n" +
+	"connect_to\x18\x06 \x01(\tR\tconnectTo\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B;Z9github.com/cloudprober/cloudprober/targets/endpoint/proto"

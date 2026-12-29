@@ -425,6 +425,15 @@ func TestPgConnConfigTargetResolve(t *testing.T) {
 	assert.Equal(t, "192.168.9.9", cfg.Host)
 	assert.Equal(t, "pod-1", cfg.TLSConfig.ServerName)
 
+	// connect_to dials the override hostname while keeping TLS ServerName as
+	// the target's logical host.
+	cfg, err = p.pgConnConfig(endpoint.Endpoint{Name: "db.example.com", Port: 5432, ConnectTo: "db-origin.internal"})
+	if err != nil {
+		t.Fatalf("pgConnConfig: %v", err)
+	}
+	assert.Equal(t, "db-origin.internal", cfg.Host)
+	assert.Equal(t, "db.example.com", cfg.TLSConfig.ServerName)
+
 	// Out-of-range target port is an error, not a silent uint16 wrap.
 	_, err = p.pgConnConfig(endpoint.Endpoint{Name: "tgt.host", Port: 99999})
 	assert.ErrorContains(t, err, "invalid target port")

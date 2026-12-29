@@ -157,7 +157,11 @@ func (client *Client) ListEndpoints() []endpoint.Endpoint {
 	result := make([]endpoint.Endpoint, len(client.names))
 	for i, name := range client.names {
 		cr := client.cache[name]
-		result[i] = endpoint.Endpoint{Name: name, IP: cr.ip, Port: cr.port, Labels: cr.labels, LastUpdated: cr.lastUpdated}
+		ep := endpoint.Endpoint{Name: name, IP: cr.ip, Port: cr.port, Labels: cr.labels, LastUpdated: cr.lastUpdated}
+		if cr.ip == nil && cr.ipStr != "" && cr.labels[endpoint.HostLabel] == "" {
+			ep.ConnectTo = cr.ipStr
+		}
+		result[i] = ep
 	}
 	return result
 }
