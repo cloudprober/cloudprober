@@ -142,13 +142,6 @@ href="https://github.com/cloudprober/cloudprober/blob/master/internal/rds/file/t
 Full example with cloudprober.cfg:
 <a href="https://github.com/cloudprober/cloudprober/blob/master/examples/file_based_targets">file_based_targets</a>)</span>
 
-Even if you don't intend to use the auto-reload feature of the file targets,
-they can still be quite useful over static targets as they allow you to specify
-additional details for targets. For example, specifying target's IP address in
-the example above lets you tackle the case where you want to specify target's
-name, let's say for better identification or for HTTP requests to work, but
-don't want to rely on DNS for resolving its IP address.
-
 ### K8s targets
 
 K8s targets are explained at [Kubernetes
