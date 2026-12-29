@@ -168,6 +168,9 @@ func (ep *Endpoint) Resolve(ipVersion int, resolver Resolver, opts ...ResolverOp
 	if ro.nameOverride != "" {
 		name = ro.nameOverride
 	}
+	if resolver == nil {
+		return nil, fmt.Errorf("cannot resolve %s: resolver is nil", name)
+	}
 	return resolver.Resolve(name, ipVersion)
 }
 
