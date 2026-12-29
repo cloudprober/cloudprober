@@ -319,17 +319,24 @@ func TestEndpointResolve(t *testing.T) {
 	}
 
 	tests := []struct {
-		name      string
-		ep        Endpoint
-		ipVersion int
-		opts      []ResolverOption
-		wantIP    string
-		wantErr   bool
+		name        string
+		ep          Endpoint
+		ipVersion   int
+		nilResolver bool
+		opts        []ResolverOption
+		wantIP      string
+		wantErr     bool
 	}{
 		{
 			name:   "contains valid ip",
 			ep:     Endpoint{Name: "host0", IP: net.ParseIP("10.1.1.1")},
 			wantIP: "10.1.1.1",
+		},
+		{
+			name:        "contains valid ip with nil resolver",
+			ep:          Endpoint{Name: "host0", IP: net.ParseIP("10.1.1.1")},
+			nilResolver: true,
+			wantIP:      "10.1.1.1",
 		},
 		{
 			name:      "no ipv6",
@@ -341,6 +348,12 @@ func TestEndpointResolve(t *testing.T) {
 			name:   "use_resolver",
 			ep:     Endpoint{Name: "host1"},
 			wantIP: "10.10.3.4",
+		},
+		{
+			name:        "nil_resolver",
+			ep:          Endpoint{Name: "host1"},
+			nilResolver: true,
+			wantErr:     true,
 		},
 		{
 			name:   "use_host_label",
@@ -363,7 +376,11 @@ func TestEndpointResolve(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.ep.Resolve(tt.ipVersion, res, tt.opts...)
+			var r Resolver = res
+			if tt.nilResolver {
+				r = nil
+			}
+			got, err := tt.ep.Resolve(tt.ipVersion, r, tt.opts...)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Endpoint.Resolve() error = %v, wantErr %v", err, tt.wantErr)
 				return
