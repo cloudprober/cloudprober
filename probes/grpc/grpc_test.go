@@ -1136,6 +1136,62 @@ func TestAuthorityAndSNI(t *testing.T) {
 			wantSNI:       "override.example.com",
 		},
 		{
+			name:   "connect_to_hostname_default_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com",
+			wantAuthority: "example.com",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_hostname_explicit_target_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				Port:      8443,
+				ConnectTo: "origin.internal.example.com",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "origin.internal.example.com:8443",
+			wantAuthority: "example.com:8443",
+			wantSNI:       "example.com",
+		},
+		{
+			name:   "connect_to_ip_with_probe_port",
+			target: "example.com",
+			ep: &endpoint.Endpoint{
+				Name:      "example.com",
+				ConnectTo: "127.0.0.1",
+			},
+			probeConf: &configpb.ProbeConf{
+				Method: configpb.ProbeConf_HEALTH_CHECK.Enum(),
+				Port:   proto.Int32(9090),
+				TlsConfig: &tlsconfigpb.TLSConfig{
+					DisableCertValidation: proto.Bool(true),
+				},
+			},
+			useTLS:        true,
+			wantEndpoint:  "127.0.0.1:9090",
+			wantAuthority: "example.com:9090",
+			wantSNI:       "example.com",
+		},
+		{
 			name:   "connect_to_dials_override_with_tls_server_name",
 			target: "example.com",
 			ep: &endpoint.Endpoint{
