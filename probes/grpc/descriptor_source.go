@@ -525,8 +525,7 @@ func (s *reflectionDescriptorSource) Resolver(ctx context.Context) protoTypeReso
 }
 
 func normalizeSymbol(symbol string) protoreflect.FullName {
-	s := strings.TrimPrefix(strings.TrimSpace(symbol), ".")
-	s = strings.TrimPrefix(s, "/")
+	s := strings.TrimLeft(strings.TrimSpace(symbol), "./")
 	s = strings.ReplaceAll(s, "/", ".")
 	return protoreflect.FullName(s)
 }

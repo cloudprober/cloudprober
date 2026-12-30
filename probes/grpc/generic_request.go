@@ -166,7 +166,7 @@ func invokeStreamingMethod(ctx context.Context, conn *grpc.ClientConn, md protor
 	}
 
 	var out bytes.Buffer
-	var recvErr error
+	var recvErr, formatErr error
 	for {
 		respMsg := dynamicpb.NewMessage(md.Output())
 		err := stream.RecvMsg(respMsg)
@@ -179,18 +179,21 @@ func invokeStreamingMethod(ctx context.Context, conn *grpc.ClientConn, md protor
 		}
 		resp, err := formatDynamicResponse(marshalOpts, respMsg)
 		if err != nil {
-			recvErr = err
+			formatErr = err
 			break
 		}
 		if out.Len() > 0 {
 			out.WriteByte('\n')
 		}
 		out.WriteString(string(resp))
+		if !md.IsStreamingServer() {
+			break
+		}
 	}
 
 	var sendErr error
 	if sendErrCh != nil {
-		if recvErr != nil {
+		if recvErr != nil || formatErr != nil {
 			cancel()
 		}
 		sendErr = <-sendErrCh
@@ -198,6 +201,9 @@ func invokeStreamingMethod(ctx context.Context, conn *grpc.ClientConn, md protor
 
 	if recvErr != nil {
 		return "", fmt.Errorf("gRPC call failed: %w", recvErr)
+	}
+	if formatErr != nil {
+		return "", formatErr
 	}
 	if sendErr != nil {
 		return "", fmt.Errorf("gRPC call failed: %w", sendErr)
