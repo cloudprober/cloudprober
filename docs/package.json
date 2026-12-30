@@ -71,7 +71,7 @@
     "fast-uri": "^3.1.9",
     "katex": "$katex",
     "markdown-it": "^14.3.1",
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.1.8",
     "decompress": "npm:@xhmikosr/decompress@^11.1.4",
     "glob": "^14.0.6"
   },
