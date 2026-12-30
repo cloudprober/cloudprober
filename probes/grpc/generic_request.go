@@ -25,9 +25,11 @@ import (
 	"strings"
 
 	configpb "github.com/cloudprober/cloudprober/probes/grpc/proto"
+	"github.com/jhump/protoreflect/v2/grpcreflect"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
@@ -104,7 +106,7 @@ func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequ
 		return "", fmt.Errorf("symbol %q is not a method", req.GetCallServiceMethod())
 	}
 
-	resolver := descSrc.Resolver(ctx)
+	resolver := descSrc.Resolver()
 	reqMsgs, err := parseRequestMessages(req.GetBody(), md, resolver)
 	if err != nil {
 		return "", err
@@ -225,7 +227,9 @@ func (p *Probe) genericRequest(ctx context.Context, conn *grpc.ClientConn, req *
 	// from the server.
 	descSrc := p.descSrc
 	if descSrc == nil {
-		descSrc = &reflectionDescriptorSource{conn: conn}
+		client := grpcreflect.NewClientAuto(ctx, conn, grpcreflect.WithFallbackResolvers(protoregistry.GlobalFiles, protoregistry.GlobalTypes))
+		defer client.Reset()
+		descSrc = &reflectionDescriptorSource{client: client}
 	}
 
 	switch req.RequestType.(type) {

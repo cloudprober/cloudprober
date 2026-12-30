@@ -459,8 +459,8 @@ func TestFileDescriptorSourceAndDescribeAndResolver(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"testpkg.StreamSvc"}, svcs)
 
-	// Test compositeResolver primary lookup and GlobalTypes fallback.
-	res := src.Resolver(context.Background())
+	// Test Resolver primary lookup.
+	res := src.Resolver()
 	mt, err := res.FindMessageByName("testpkg.Payload")
 	require.NoError(t, err)
 	assert.Equal(t, protoreflect.FullName("testpkg.Payload"), mt.Descriptor().FullName())
@@ -468,16 +468,6 @@ func TestFileDescriptorSourceAndDescribeAndResolver(t *testing.T) {
 	mt, err = res.FindMessageByURL("type.googleapis.com/testpkg.Payload")
 	require.NoError(t, err)
 	assert.Equal(t, protoreflect.FullName("testpkg.Payload"), mt.Descriptor().FullName())
-
-	// GlobalTypes fallback (not in primary dynamicpb.Types, or well-known type).
-	emptyRes := compositeResolver{}
-	mt, err = emptyRes.FindMessageByName("google.protobuf.Timestamp")
-	require.NoError(t, err)
-	assert.Equal(t, protoreflect.FullName("google.protobuf.Timestamp"), mt.Descriptor().FullName())
-
-	mt, err = emptyRes.FindMessageByURL("type.googleapis.com/google.protobuf.Timestamp")
-	require.NoError(t, err)
-	assert.Equal(t, protoreflect.FullName("google.protobuf.Timestamp"), mt.Descriptor().FullName())
 
 	_, err = res.FindExtensionByName("testpkg.nonexistent")
 	assert.Error(t, err)
