@@ -69,6 +69,9 @@ func blockingDial(ctx context.Context, network, address string, creds credential
 	}
 
 	go func() {
+		// Intentionally use grpc.DialContext + WithBlock + FailOnNonTempDialError
+		// (see rationale in Probe.connect): probers need connection errors to
+		// fail fast with actionable diagnostics before sending RPCs.
 		dialOpts := append([]grpc.DialOption{grpc.FailOnNonTempDialError(true)}, opts...)
 		dialOpts = append(dialOpts, grpc.WithBlock(), grpc.WithContextDialer(dialer), grpc.WithTransportCredentials(creds))
 

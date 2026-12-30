@@ -17,14 +17,16 @@ package grpc
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	pb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
 	configpb "github.com/cloudprober/cloudprober/probes/grpc/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,19 +41,20 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
+	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// syntheticReflectionServer serves a two-file proto graph where svc.proto
-// imports dep.proto, and dep.proto imports google/protobuf/timestamp.proto
-// (which this server intentionally omits so the client exercises GlobalFiles
-// fallback).
+// syntheticReflectionServer serves a proto graph where svc.proto imports
+// dep.proto, dep.proto imports well-known types (intentionally omitted so the
+// client exercises GlobalFiles fallback), and extra.proto is unimported and
+// resolved on demand for google.protobuf.Any payloads.
 type syntheticReflectionServer struct {
 	rpb.UnimplementedServerReflectionServer
 	filesByName   map[string][]byte
 	filesBySymbol map[string][]byte
 	services      []string
-	errCodeZero   bool
+	errCodeZero   atomic.Bool
 }
 
 func (s *syntheticReflectionServer) ServerReflectionInfo(stream rpb.ServerReflection_ServerReflectionInfoServer) error {
@@ -63,7 +66,7 @@ func (s *syntheticReflectionServer) ServerReflectionInfo(stream rpb.ServerReflec
 		if err != nil {
 			return err
 		}
-		if s.errCodeZero {
+		if s.errCodeZero.Load() {
 			_ = stream.Send(&rpb.ServerReflectionResponse{
 				MessageResponse: &rpb.ServerReflectionResponse_ErrorResponse{
 					ErrorResponse: &rpb.ErrorResponse{ErrorCode: 0, ErrorMessage: "zero code error"},
@@ -122,13 +125,13 @@ func (s *syntheticReflectionServer) ServerReflectionInfo(stream rpb.ServerReflec
 	}
 }
 
-func makeSyntheticFileDescriptors(t *testing.T) (*descriptorpb.FileDescriptorProto, *descriptorpb.FileDescriptorProto) {
+func makeSyntheticFileDescriptors(t *testing.T) (*descriptorpb.FileDescriptorProto, *descriptorpb.FileDescriptorProto, *descriptorpb.FileDescriptorProto) {
 	t.Helper()
 	depFDP := &descriptorpb.FileDescriptorProto{
 		Name:       proto.String("dep.proto"),
 		Package:    proto.String("testpkg"),
 		Syntax:     proto.String("proto3"),
-		Dependency: []string{"google/protobuf/timestamp.proto"},
+		Dependency: []string{"google/protobuf/timestamp.proto", "google/protobuf/any.proto"},
 		EnumType: []*descriptorpb.EnumDescriptorProto{
 			{
 				Name: proto.String("Kind"),
@@ -156,6 +159,14 @@ func makeSyntheticFileDescriptors(t *testing.T) (*descriptorpb.FileDescriptorPro
 						Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
 						TypeName: proto.String(".google.protobuf.Timestamp"),
 						JsonName: proto.String("ts"),
+					},
+					{
+						Name:     proto.String("detail"),
+						Number:   proto.Int32(3),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+						TypeName: proto.String(".google.protobuf.Any"),
+						JsonName: proto.String("detail"),
 					},
 				},
 				OneofDecl: []*descriptorpb.OneofDescriptorProto{
@@ -186,30 +197,86 @@ func makeSyntheticFileDescriptors(t *testing.T) (*descriptorpb.FileDescriptorPro
 						OutputType:      proto.String(".testpkg.Payload"),
 						ServerStreaming: proto.Bool(true),
 					},
+					{
+						Name:            proto.String("ClientCollect"),
+						InputType:       proto.String(".testpkg.Payload"),
+						OutputType:      proto.String(".testpkg.Payload"),
+						ClientStreaming: proto.Bool(true),
+					},
+					{
+						Name:            proto.String("BidiEcho"),
+						InputType:       proto.String(".testpkg.Payload"),
+						OutputType:      proto.String(".testpkg.Payload"),
+						ClientStreaming: proto.Bool(true),
+						ServerStreaming: proto.Bool(true),
+					},
 				},
 			},
 		},
 	}
-	return depFDP, svcFDP
+
+	// extra.proto is intentionally NOT imported by svc.proto or dep.proto,
+	// exercising on-demand Any resolution via server reflection.
+	extraFDP := &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("extra.proto"),
+		Package: proto.String("extra"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: proto.String("Note"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:     proto.String("msg"),
+						Number:   proto.Int32(1),
+						Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:     descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName: proto.String("msg"),
+					},
+				},
+			},
+		},
+	}
+	return depFDP, svcFDP, extraFDP
 }
 
 func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
-	depFDP, svcFDP := makeSyntheticFileDescriptors(t)
+	depFDP, svcFDP, extraFDP := makeSyntheticFileDescriptors(t)
 	depBytes, err := proto.Marshal(depFDP)
 	require.NoError(t, err)
 	svcBytes, err := proto.Marshal(svcFDP)
 	require.NoError(t, err)
+	extraBytes, err := proto.Marshal(extraFDP)
+	require.NoError(t, err)
+
+	srvFiles, err := protodesc.NewFiles(&descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{
+			protodesc.ToFileDescriptorProto(timestamppb.File_google_protobuf_timestamp_proto),
+			protodesc.ToFileDescriptorProto(anypb.File_google_protobuf_any_proto),
+			depFDP,
+			svcFDP,
+			extraFDP,
+		},
+	})
+	require.NoError(t, err)
+	payloadDesc, err := srvFiles.FindDescriptorByName("testpkg.Payload")
+	require.NoError(t, err)
+	payloadMD := payloadDesc.(protoreflect.MessageDescriptor)
+	textFD := payloadMD.Fields().ByName("text")
 
 	reflSrv := &syntheticReflectionServer{
 		filesByName: map[string][]byte{
-			"dep.proto": depBytes,
-			"svc.proto": svcBytes,
+			"dep.proto":   depBytes,
+			"svc.proto":   svcBytes,
+			"extra.proto": extraBytes,
 		},
 		filesBySymbol: map[string][]byte{
-			"testpkg.StreamSvc":            svcBytes,
-			"testpkg.StreamSvc.StreamEcho": svcBytes,
-			"testpkg.StreamSvc.StreamFail": svcBytes,
-			"testpkg.Payload":              depBytes,
+			"testpkg.StreamSvc":               svcBytes,
+			"testpkg.StreamSvc.StreamEcho":    svcBytes,
+			"testpkg.StreamSvc.StreamFail":    svcBytes,
+			"testpkg.StreamSvc.ClientCollect": svcBytes,
+			"testpkg.StreamSvc.BidiEcho":      svcBytes,
+			"testpkg.Payload":                 depBytes,
+			"extra.Note":                      extraBytes,
 		},
 		services: []string{"testpkg.StreamSvc"},
 	}
@@ -219,7 +286,7 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 	grpcSrv := grpc.NewServer()
 	rpb.RegisterServerReflectionServer(grpcSrv, reflSrv)
 
-	// Register a dynamic server-streaming service matching svc.proto.
+	// Register dynamic server-streaming, client-streaming, and bidi handlers.
 	grpcSrv.RegisterService(&grpc.ServiceDesc{
 		ServiceName: "testpkg.StreamSvc",
 		HandlerType: (*any)(nil),
@@ -228,24 +295,7 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 				StreamName:    "StreamEcho",
 				ServerStreams: true,
 				Handler: func(_ any, stream grpc.ServerStream) error {
-					// Decode into a dynamic message and echo it twice.
-					var raw pb.EchoMessage // unused; read via dynamicpb below
-					_ = raw
-					files, ferr := protodesc.NewFiles(&descriptorpb.FileDescriptorSet{
-						File: []*descriptorpb.FileDescriptorProto{
-							protodesc.ToFileDescriptorProto(timestamppb.File_google_protobuf_timestamp_proto),
-							depFDP,
-							svcFDP,
-						},
-					})
-					if ferr != nil {
-						return ferr
-					}
-					d, ferr := files.FindDescriptorByName("testpkg.Payload")
-					if ferr != nil {
-						return ferr
-					}
-					msg := dynamicpb.NewMessage(d.(protoreflect.MessageDescriptor))
+					msg := dynamicpb.NewMessage(payloadMD)
 					if err := stream.RecvMsg(msg); err != nil {
 						return err
 					}
@@ -262,6 +312,49 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 					return status.Error(codes.Unavailable, "backend down")
 				},
 			},
+			{
+				StreamName:    "ClientCollect",
+				ClientStreams: true,
+				Handler: func(_ any, stream grpc.ServerStream) error {
+					var parts []string
+					for {
+						msg := dynamicpb.NewMessage(payloadMD)
+						err := stream.RecvMsg(msg)
+						if errors.Is(err, io.EOF) {
+							break
+						}
+						if err != nil {
+							return err
+						}
+						parts = append(parts, msg.Get(textFD).String())
+					}
+					out := dynamicpb.NewMessage(payloadMD)
+					if len(parts) > 0 {
+						out.Set(textFD, protoreflect.ValueOfString(strings.Join(parts, ",")))
+					}
+					return stream.SendMsg(out)
+				},
+			},
+			{
+				StreamName:    "BidiEcho",
+				ClientStreams: true,
+				ServerStreams: true,
+				Handler: func(_ any, stream grpc.ServerStream) error {
+					for {
+						msg := dynamicpb.NewMessage(payloadMD)
+						err := stream.RecvMsg(msg)
+						if errors.Is(err, io.EOF) {
+							return nil
+						}
+						if err != nil {
+							return err
+						}
+						if err := stream.SendMsg(msg); err != nil {
+							return err
+						}
+					}
+				},
+			},
 		},
 	}, new(any))
 
@@ -275,16 +368,57 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 	p := &Probe{}
 	ctx := context.Background()
 
-	// Exercise transitive dep resolution (svc.proto -> dep.proto -> timestamp.proto via GlobalFiles)
-	// and server-streaming multi-message response.
+	// Exercise transitive dep resolution (svc.proto -> dep.proto -> timestamp.proto &
+	// any.proto via GlobalFiles), WKT Timestamp JSON round-tripping, on-demand Any
+	// resolution for unimported extra.Note, and NDJSON server-streaming output.
+	inJSON := `{"text":"hi","ts":"2020-01-01T00:00:00Z","detail":{"@type":"type.googleapis.com/extra.Note","msg":"hello"}}`
 	resp, err := p.genericRequest(ctx, conn, &configpb.GenericRequest{
 		RequestType: &configpb.GenericRequest_CallServiceMethod{
 			CallServiceMethod: "testpkg.StreamSvc.StreamEcho",
 		},
-		Body: proto.String(`{"text":"hi"}`),
+		Body: proto.String(inJSON),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, response(`{"text":"hi"}{"text":"hi"}`), resp)
+	assert.Equal(t, response(inJSON+"\n"+inJSON), resp)
+
+	// Multiple JSON objects on a non-client-streaming RPC must fail cleanly.
+	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "testpkg.StreamSvc.StreamEcho",
+		},
+		Body: proto.String(`{"text":"a"}{"text":"b"}`),
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error parsing request body")
+
+	// Multi-message client-streaming RPC.
+	resp, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "testpkg.StreamSvc.ClientCollect",
+		},
+		Body: proto.String(`{"text":"a"}{"text":"b"}`),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, response(`{"text":"a,b"}`), resp)
+
+	// Empty body on client-streaming RPC sends 0 messages.
+	resp, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "testpkg.StreamSvc.ClientCollect",
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, response(`{}`), resp)
+
+	// Multi-message bidi-streaming RPC with concurrent send/recv.
+	resp, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "testpkg.StreamSvc.BidiEcho",
+		},
+		Body: proto.String(`{"text":"a"}{"text":"b"}`),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, response("{\"text\":\"a\"}\n{\"text\":\"b\"}"), resp)
 
 	// Exercise streaming RPC error and verify status.Code(err) is preserved for dropConn.
 	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
@@ -297,7 +431,7 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 	assert.Equal(t, codes.Unavailable, status.Code(err))
 
 	// Exercise reflection ErrorResponse with ErrorCode == 0 (must still return non-nil error).
-	reflSrv.errCodeZero = true
+	reflSrv.errCodeZero.Store(true)
 	_, err = p.genericRequest(ctx, conn, &configpb.GenericRequest{
 		RequestType: &configpb.GenericRequest_ListServices{ListServices: true},
 	})
@@ -306,9 +440,9 @@ func TestReflectionTransitiveDepsAndStreamingRPC(t *testing.T) {
 }
 
 func TestFileDescriptorSourceAndDescribeAndResolver(t *testing.T) {
-	depFDP, svcFDP := makeSyntheticFileDescriptors(t)
-	// Include duplicate depFDP and omit google/protobuf/timestamp.proto to test
-	// deduplication and GlobalFiles fallback.
+	depFDP, svcFDP, _ := makeSyntheticFileDescriptors(t)
+	// Include duplicate depFDP and omit well-known types to test deduplication
+	// and GlobalFiles fallback.
 	fdsBytes, err := proto.Marshal(&descriptorpb.FileDescriptorSet{
 		File: []*descriptorpb.FileDescriptorProto{depFDP, depFDP, svcFDP},
 	})
@@ -326,7 +460,7 @@ func TestFileDescriptorSourceAndDescribeAndResolver(t *testing.T) {
 	assert.Equal(t, []string{"testpkg.StreamSvc"}, svcs)
 
 	// Test compositeResolver primary lookup and GlobalTypes fallback.
-	res := src.Resolver()
+	res := src.Resolver(context.Background())
 	mt, err := res.FindMessageByName("testpkg.Payload")
 	require.NoError(t, err)
 	assert.Equal(t, protoreflect.FullName("testpkg.Payload"), mt.Descriptor().FullName())

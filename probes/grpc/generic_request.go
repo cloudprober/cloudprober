@@ -63,6 +63,37 @@ func (r response) String() string {
 	return string(r)
 }
 
+func parseRequestMessages(body string, md protoreflect.MethodDescriptor, resolver protoTypeResolver) ([]*dynamicpb.Message, error) {
+	unmarshalOpts := protojson.UnmarshalOptions{Resolver: resolver}
+	dec := json.NewDecoder(strings.NewReader(body))
+
+	var msgs []*dynamicpb.Message
+	for {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("error parsing request body: %w", err)
+		}
+		msg := dynamicpb.NewMessage(md.Input())
+		if err := unmarshalOpts.Unmarshal(raw, msg); err != nil {
+			return nil, fmt.Errorf("error parsing request body: %w", err)
+		}
+		msgs = append(msgs, msg)
+	}
+
+	if !md.IsStreamingClient() {
+		if len(msgs) == 0 {
+			return []*dynamicpb.Message{dynamicpb.NewMessage(md.Input())}, nil
+		}
+		if len(msgs) > 1 {
+			return nil, fmt.Errorf("error parsing request body: method %q is not client-streaming, but request body contained %d messages", md.FullName(), len(msgs))
+		}
+	}
+	return msgs, nil
+}
+
 func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequest, descSrc descriptorSource, conn *grpc.ClientConn) (response, error) {
 	d, err := descSrc.FindSymbol(ctx, req.GetCallServiceMethod())
 	if err != nil {
@@ -73,13 +104,10 @@ func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequ
 		return "", fmt.Errorf("symbol %q is not a method", req.GetCallServiceMethod())
 	}
 
-	resolver := descSrc.Resolver()
-	reqMsg := dynamicpb.NewMessage(md.Input())
-	if body := strings.TrimSpace(req.GetBody()); body != "" {
-		unmarshalOpts := protojson.UnmarshalOptions{Resolver: resolver}
-		if err := unmarshalOpts.Unmarshal([]byte(body), reqMsg); err != nil {
-			return "", fmt.Errorf("error invoking gRPC: %w", err)
-		}
+	resolver := descSrc.Resolver(ctx)
+	reqMsgs, err := parseRequestMessages(req.GetBody(), md, resolver)
+	if err != nil {
+		return "", err
 	}
 
 	fullMethod := fmt.Sprintf("/%s/%s", md.Parent().FullName(), md.Name())
@@ -87,13 +115,20 @@ func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequ
 
 	if !md.IsStreamingClient() && !md.IsStreamingServer() {
 		respMsg := dynamicpb.NewMessage(md.Output())
-		if err := conn.Invoke(ctx, fullMethod, reqMsg, respMsg); err != nil {
+		if err := conn.Invoke(ctx, fullMethod, reqMsgs[0], respMsg); err != nil {
 			return "", fmt.Errorf("gRPC call failed: %w", err)
 		}
 		return formatDynamicResponse(marshalOpts, respMsg)
 	}
 
-	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{
+	return invokeStreamingMethod(ctx, conn, md, fullMethod, reqMsgs, marshalOpts)
+}
+
+func invokeStreamingMethod(ctx context.Context, conn *grpc.ClientConn, md protoreflect.MethodDescriptor, fullMethod string, reqMsgs []*dynamicpb.Message, marshalOpts protojson.MarshalOptions) (response, error) {
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := conn.NewStream(streamCtx, &grpc.StreamDesc{
 		StreamName:    string(md.Name()),
 		ServerStreams: md.IsStreamingServer(),
 		ClientStreams: md.IsStreamingClient(),
@@ -101,16 +136,37 @@ func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequ
 	if err != nil {
 		return "", fmt.Errorf("gRPC call failed: %w", err)
 	}
-	// If SendMsg returns io.EOF, fall through to RecvMsg to retrieve the real
-	// gRPC status error from the server.
-	if err := stream.SendMsg(reqMsg); err != nil && !errors.Is(err, io.EOF) {
-		return "", fmt.Errorf("gRPC call failed: %w", err)
+
+	// If SendMsg/CloseSend returns io.EOF, stop sending and let RecvMsg
+	// retrieve the real gRPC status error from the server.
+	sendAll := func() error {
+		for _, msg := range reqMsgs {
+			if err := stream.SendMsg(msg); err != nil {
+				if errors.Is(err, io.EOF) {
+					return nil
+				}
+				return err
+			}
+		}
+		if err := stream.CloseSend(); err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		return nil
 	}
-	if err := stream.CloseSend(); err != nil && !errors.Is(err, io.EOF) {
+
+	var sendErrCh chan error
+	if md.IsStreamingClient() && md.IsStreamingServer() {
+		// Bidi RPCs send and receive concurrently to avoid flow-control deadlocks.
+		sendErrCh = make(chan error, 1)
+		go func() {
+			sendErrCh <- sendAll()
+		}()
+	} else if err := sendAll(); err != nil {
 		return "", fmt.Errorf("gRPC call failed: %w", err)
 	}
 
 	var out bytes.Buffer
+	var recvErr error
 	for {
 		respMsg := dynamicpb.NewMessage(md.Output())
 		err := stream.RecvMsg(respMsg)
@@ -118,13 +174,33 @@ func (p *Probe) callServiceMethod(ctx context.Context, req *configpb.GenericRequ
 			break
 		}
 		if err != nil {
-			return "", fmt.Errorf("gRPC call failed: %w", err)
+			recvErr = err
+			break
 		}
 		resp, err := formatDynamicResponse(marshalOpts, respMsg)
 		if err != nil {
-			return "", err
+			recvErr = err
+			break
+		}
+		if out.Len() > 0 {
+			out.WriteByte('\n')
 		}
 		out.WriteString(string(resp))
+	}
+
+	var sendErr error
+	if sendErrCh != nil {
+		if recvErr != nil {
+			cancel()
+		}
+		sendErr = <-sendErrCh
+	}
+
+	if recvErr != nil {
+		return "", fmt.Errorf("gRPC call failed: %w", recvErr)
+	}
+	if sendErr != nil {
+		return "", fmt.Errorf("gRPC call failed: %w", sendErr)
 	}
 	return response(out.String()), nil
 }

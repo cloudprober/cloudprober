@@ -43,9 +43,27 @@ type protoTypeResolver interface {
 }
 
 // compositeResolver resolves dynamic message/extension types first, falling
-// back to protoregistry.GlobalTypes (e.g. well-known types inside Any).
+// back to protoregistry.GlobalTypes (e.g. well-known types) and, if configured,
+// an on-demand symbol lookup (e.g. server reflection for google.protobuf.Any
+// payloads whose concrete type is not statically imported by the service).
 type compositeResolver struct {
-	primary *dynamicpb.Types
+	primary    *dynamicpb.Types
+	findSymbol func(string) (protoreflect.Descriptor, error)
+}
+
+func (r compositeResolver) findDynamicMessage(name string) (protoreflect.MessageType, error) {
+	if r.findSymbol == nil {
+		return nil, protoregistry.NotFound
+	}
+	d, err := r.findSymbol(name)
+	if err != nil {
+		return nil, err
+	}
+	md, ok := d.(protoreflect.MessageDescriptor)
+	if !ok {
+		return nil, protoregistry.NotFound
+	}
+	return dynamicpb.NewMessageType(md), nil
 }
 
 func (r compositeResolver) FindMessageByName(message protoreflect.FullName) (protoreflect.MessageType, error) {
@@ -54,7 +72,10 @@ func (r compositeResolver) FindMessageByName(message protoreflect.FullName) (pro
 			return mt, nil
 		}
 	}
-	return protoregistry.GlobalTypes.FindMessageByName(message)
+	if mt, err := protoregistry.GlobalTypes.FindMessageByName(message); err == nil {
+		return mt, nil
+	}
+	return r.findDynamicMessage(string(message))
 }
 
 func (r compositeResolver) FindMessageByURL(url string) (protoreflect.MessageType, error) {
@@ -63,7 +84,14 @@ func (r compositeResolver) FindMessageByURL(url string) (protoreflect.MessageTyp
 			return mt, nil
 		}
 	}
-	return protoregistry.GlobalTypes.FindMessageByURL(url)
+	if mt, err := protoregistry.GlobalTypes.FindMessageByURL(url); err == nil {
+		return mt, nil
+	}
+	name := url
+	if slash := strings.LastIndex(name, "/"); slash >= 0 {
+		name = name[slash+1:]
+	}
+	return r.findDynamicMessage(name)
 }
 
 func (r compositeResolver) FindExtensionByName(field protoreflect.FullName) (protoreflect.ExtensionType, error) {
@@ -87,7 +115,7 @@ func (r compositeResolver) FindExtensionByNumber(message protoreflect.FullName, 
 type descriptorSource interface {
 	ListServices(ctx context.Context) ([]string, error)
 	FindSymbol(ctx context.Context, symbol string) (protoreflect.Descriptor, error)
-	Resolver() protoTypeResolver
+	Resolver(ctx context.Context) protoTypeResolver
 }
 
 type fileDescriptorSource struct {
@@ -160,7 +188,7 @@ func (s *fileDescriptorSource) FindSymbol(_ context.Context, symbol string) (pro
 	return s.files.FindDescriptorByName(normalizeSymbol(symbol))
 }
 
-func (s *fileDescriptorSource) Resolver() protoTypeResolver {
+func (s *fileDescriptorSource) Resolver(_ context.Context) protoTypeResolver {
 	return s.resolver
 }
 
@@ -366,7 +394,7 @@ func (s *reflectionDescriptorSource) ListServices(ctx context.Context) ([]string
 	return svcs, nil
 }
 
-func (s *reflectionDescriptorSource) FindSymbol(ctx context.Context, symbol string) (protoreflect.Descriptor, error) {
+func (s *reflectionDescriptorSource) findDescriptor(ctx context.Context, symbol string) (protoreflect.Descriptor, *protoregistry.Files, error) {
 	fullName := normalizeSymbol(symbol)
 	var seen map[string]*descriptorpb.FileDescriptorProto
 
@@ -429,7 +457,7 @@ func (s *reflectionDescriptorSource) FindSymbol(ctx context.Context, symbol stri
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	fdps := make([]*descriptorpb.FileDescriptorProto, 0, len(seen))
@@ -438,17 +466,47 @@ func (s *reflectionDescriptorSource) FindSymbol(ctx context.Context, symbol stri
 	}
 	files, err := protodesc.NewFiles(&descriptorpb.FileDescriptorSet{File: fdps})
 	if err != nil {
-		return nil, fmt.Errorf("failed to build descriptor registry: %w", err)
+		return nil, nil, fmt.Errorf("failed to build descriptor registry: %w", err)
 	}
-	s.files = files
-	return files.FindDescriptorByName(fullName)
+	d, err := files.FindDescriptorByName(fullName)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, files, nil
 }
 
-func (s *reflectionDescriptorSource) Resolver() protoTypeResolver {
-	if s.files == nil {
-		return compositeResolver{}
+func (s *reflectionDescriptorSource) FindSymbol(ctx context.Context, symbol string) (protoreflect.Descriptor, error) {
+	d, files, err := s.findDescriptor(ctx, symbol)
+	if err != nil {
+		return nil, err
 	}
-	return compositeResolver{primary: dynamicpb.NewTypes(s.files)}
+	s.files = files
+	return d, nil
+}
+
+// Resolver returns a type resolver backed by the descriptors populated by the
+// preceding FindSymbol call, falling back to protoregistry.GlobalTypes and
+// on-demand server reflection (for google.protobuf.Any payloads).
+func (s *reflectionDescriptorSource) Resolver(ctx context.Context) protoTypeResolver {
+	var primary *dynamicpb.Types
+	if s.files != nil {
+		primary = dynamicpb.NewTypes(s.files)
+	}
+	cache := make(map[string]protoreflect.Descriptor)
+	return compositeResolver{
+		primary: primary,
+		findSymbol: func(sym string) (protoreflect.Descriptor, error) {
+			if d, ok := cache[sym]; ok {
+				return d, nil
+			}
+			d, _, err := s.findDescriptor(ctx, sym)
+			if err != nil {
+				return nil, err
+			}
+			cache[sym] = d
+			return d, nil
+		},
+	}
 }
 
 func normalizeSymbol(symbol string) protoreflect.FullName {
