@@ -51,7 +51,6 @@ import (
 
 	pb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
 	spb "github.com/cloudprober/cloudprober/internal/servers/grpc/proto"
-	"github.com/fullstorydev/grpcurl"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -90,7 +89,7 @@ type Probe struct {
 
 	dialOpts []grpc.DialOption
 	creds    credentials.TransportCredentials
-	descSrc  grpcurl.DescriptorSource
+	descSrc  descriptorSource
 
 	targets []endpoint.Endpoint
 
@@ -368,11 +367,11 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 		ctx = connctx
 	}
 
-	// Note we use grpcurl.BlockingDial which uses WithBlock dial option which is
+	// Note we use blockingDial which uses WithBlock dial option which is
 	// discouraged by the gRPC docs:
 	// https://github.com/grpc/grpc-go/blob/master/Documentation/anti-patterns.md.
 	// In a traditional gRPC client, it makes sense for connections to be
-	// fluid, and come and go, but for  aprober it's important that
+	// fluid, and come and go, but for a prober it's important that
 	// connection is established before we start sending RPCs. We'll get a
 	// much better error message if connection fails.
 	dialOpts := p.dialOpts
@@ -383,7 +382,7 @@ func (p *Probe) connect(ctx context.Context, target endpoint.Endpoint) (*grpc.Cl
 		}
 		dialOpts = append(slices.Clone(p.dialOpts), grpc.WithAuthority(authority))
 	}
-	return grpcurl.BlockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
+	return blockingDial(ctx, "tcp", p.connectionString(target), p.creds, dialOpts...)
 }
 
 func (p *Probe) getConn(ctx context.Context, target endpoint.Endpoint, targetKey string, l *logger.Logger) (*grpc.ClientConn, error) {
