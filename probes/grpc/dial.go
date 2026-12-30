@@ -46,23 +46,24 @@ func blockingDial(ctx context.Context, network, address string, creds credential
 	done := make(chan struct{})
 	defer close(done)
 
-	result := make(chan any, 1)
-	writeResult := func(res any) {
+	connCh := make(chan *grpc.ClientConn)
+	errCh := make(chan error, 1)
+	writeErr := func(err error) {
 		select {
-		case result <- res:
+		case errCh <- err:
 		default:
 		}
 	}
 
 	creds = &errSignalingCreds{
 		TransportCredentials: creds,
-		writeResult:          writeResult,
+		writeErr:             writeErr,
 	}
 
 	dialer := func(ctx context.Context, addr string) (net.Conn, error) {
 		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 		if err != nil {
-			writeResult(err)
+			writeErr(err)
 		}
 		return conn, err
 	}
@@ -73,11 +74,11 @@ func blockingDial(ctx context.Context, network, address string, creds credential
 
 		conn, err := grpc.DialContext(dialCtx, address, dialOpts...)
 		if err != nil {
-			writeResult(err)
+			writeErr(err)
 			return
 		}
 		select {
-		case result <- conn:
+		case connCh <- conn:
 		case <-done:
 			// Caller already returned (error or ctx.Done); close to avoid leaking.
 			conn.Close()
@@ -85,11 +86,10 @@ func blockingDial(ctx context.Context, network, address string, creds credential
 	}()
 
 	select {
-	case res := <-result:
-		if conn, ok := res.(*grpc.ClientConn); ok {
-			return conn, nil
-		}
-		return nil, res.(error)
+	case conn := <-connCh:
+		return conn, nil
+	case err := <-errCh:
+		return nil, err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -97,20 +97,20 @@ func blockingDial(ctx context.Context, network, address string, creds credential
 
 type errSignalingCreds struct {
 	credentials.TransportCredentials
-	writeResult func(any)
+	writeErr func(error)
 }
 
 func (c *errSignalingCreds) Clone() credentials.TransportCredentials {
 	return &errSignalingCreds{
 		TransportCredentials: c.TransportCredentials.Clone(),
-		writeResult:          c.writeResult,
+		writeErr:             c.writeErr,
 	}
 }
 
 func (c *errSignalingCreds) ClientHandshake(ctx context.Context, addr string, rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
 	conn, auth, err := c.TransportCredentials.ClientHandshake(ctx, addr, rawConn)
 	if err != nil {
-		c.writeResult(err)
+		c.writeErr(err)
 	}
 	return conn, auth, err
 }

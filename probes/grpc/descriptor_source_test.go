@@ -416,6 +416,7 @@ func TestBlockingDial(t *testing.T) {
 	defer cancel()
 	_, err = blockingDial(ctx, "tcp", ln.Addr().String(), credentials.NewClientTLSFromCert(nil, "example.com"))
 	require.Error(t, err)
+	assert.NotErrorIs(t, err, context.DeadlineExceeded)
 
 	// 2. Nil creds defaults to insecure and succeeds against plaintext server.
 	plainLn, err := net.Listen("tcp", "127.0.0.1:0")
@@ -435,7 +436,7 @@ func TestBlockingDial(t *testing.T) {
 	assert.Error(t, err)
 
 	// 4. errSignalingCreds.Clone preserves wrapper.
-	orig := &errSignalingCreds{TransportCredentials: insecure.NewCredentials(), writeResult: func(any) {}}
+	orig := &errSignalingCreds{TransportCredentials: insecure.NewCredentials(), writeErr: func(error) {}}
 	cloned := orig.Clone()
 	_, ok := cloned.(*errSignalingCreds)
 	assert.True(t, ok)
