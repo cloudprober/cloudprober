@@ -27,9 +27,12 @@ import (
 	"github.com/cloudprober/cloudprober/probes/options"
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/reflection"
+	rpb "google.golang.org/grpc/reflection/grpc_reflection_v1"
 	rpbalpha "google.golang.org/grpc/reflection/grpc_reflection_v1alpha"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -304,6 +307,43 @@ func TestReflectionV1AlphaFallback(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, response("cloudprober.servers.grpc.Prober,grpc.reflection.v1alpha.ServerReflection"), listResp)
+}
+
+type unavailableV1ReflectionServer struct {
+	rpb.UnimplementedServerReflectionServer
+}
+
+func (unavailableV1ReflectionServer) ServerReflectionInfo(rpb.ServerReflection_ServerReflectionInfoServer) error {
+	return status.Error(codes.Unavailable, "v1 stream closed without status")
+}
+
+func TestReflectionV1AlphaFallbackOnUnavailable(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen error: %v", err)
+	}
+	grpcSrv := grpc.NewServer()
+	spb.RegisterProberServer(grpcSrv, &testServer{msg: make([]byte, 16)})
+	rpb.RegisterServerReflectionServer(grpcSrv, unavailableV1ReflectionServer{})
+	rpbalpha.RegisterServerReflectionServer(grpcSrv, reflection.NewServer(reflection.ServerOptions{Services: grpcSrv}))
+	go grpcSrv.Serve(ln)
+	defer grpcSrv.Stop()
+
+	conn, err := grpc.DialContext(context.Background(), ln.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("DialContext error: %v", err)
+	}
+	defer conn.Close()
+
+	p := &Probe{}
+	resp, err := p.genericRequest(context.Background(), conn, &configpb.GenericRequest{
+		RequestType: &configpb.GenericRequest_CallServiceMethod{
+			CallServiceMethod: "cloudprober.servers.grpc.Prober.Echo",
+		},
+		Body: proto.String(`{"blob":"test"}`),
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, response(`{"blob":"test"}`), resp)
 }
 
 func TestGenericRequestErrors(t *testing.T) {

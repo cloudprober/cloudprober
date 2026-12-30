@@ -195,8 +195,9 @@ func (s *fileDescriptorSource) Resolver(_ context.Context) protoTypeResolver {
 // reflectionDescriptorSource resolves service/method descriptors via gRPC
 // server reflection (trying v1 first and falling back to v1alpha).
 type reflectionDescriptorSource struct {
-	conn  *grpc.ClientConn
-	files *protoregistry.Files
+	conn       *grpc.ClientConn
+	files      *protoregistry.Files
+	useV1Alpha bool
 }
 
 type reflectionStream interface {
@@ -280,7 +281,7 @@ func openV1ReflectionStream(ctx context.Context, conn *grpc.ClientConn) (reflect
 		recv:    st.Recv,
 		closeFn: st.CloseSend,
 		listReq: func() *rpb.ServerReflectionRequest {
-			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_ListServices{ListServices: ""}}
+			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_ListServices{ListServices: "*"}}
 		},
 		symbolReq: func(sym string) *rpb.ServerReflectionRequest {
 			return &rpb.ServerReflectionRequest{MessageRequest: &rpb.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: sym}}
@@ -325,7 +326,7 @@ func openV1AlphaReflectionStream(ctx context.Context, conn *grpc.ClientConn) (re
 		recv:    st.Recv,
 		closeFn: st.CloseSend,
 		listReq: func() *rpbalpha.ServerReflectionRequest {
-			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_ListServices{ListServices: ""}}
+			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_ListServices{ListServices: "*"}}
 		},
 		symbolReq: func(sym string) *rpbalpha.ServerReflectionRequest {
 			return &rpbalpha.ServerReflectionRequest{MessageRequest: &rpbalpha.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: sym}}
@@ -373,9 +374,19 @@ func (s *reflectionDescriptorSource) withStream(ctx context.Context, fn func(ref
 		return err
 	}
 
-	err := runAttempt(openV1ReflectionStream)
-	if err == nil || status.Code(err) != codes.Unimplemented {
-		return err
+	if !s.useV1Alpha {
+		err := runAttempt(openV1ReflectionStream)
+		if err == nil {
+			return nil
+		}
+		// Fall back to v1alpha on Unimplemented, and also on Unavailable since
+		// some servers/proxies close the stream without status headers when v1
+		// reflection is unknown (see grpcurl#434).
+		code := status.Code(err)
+		if code != codes.Unimplemented && code != codes.Unavailable {
+			return err
+		}
+		s.useV1Alpha = true
 	}
 	return runAttempt(openV1AlphaReflectionStream)
 }
