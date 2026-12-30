@@ -19,7 +19,6 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/hoisie/redis v0.0.0-20160730154456-b5c6e81454e0
 	github.com/jackc/pgx/v5 v5.9.2
-	github.com/jhump/protoreflect/v2 v2.0.1
 	github.com/kylelemons/godebug v1.1.0
 	github.com/miekg/dns v1.1.62
 	github.com/prometheus/client_model v0.6.2
