@@ -94,6 +94,10 @@ func (r compositeResolver) FindMessageByURL(url string) (protoreflect.MessageTyp
 	return r.findDynamicMessage(name)
 }
 
+// FindExtensionByName and FindExtensionByNumber only resolve extensions
+// defined within the loaded file set (the method's import tree) or compiled
+// into GlobalTypes; proto2 extensions declared in unrelated files on the
+// server are not queried via AllExtensionNumbersOfType reflection.
 func (r compositeResolver) FindExtensionByName(field protoreflect.FullName) (protoreflect.ExtensionType, error) {
 	if r.primary != nil {
 		if xt, err := r.primary.FindExtensionByName(field); err == nil {
