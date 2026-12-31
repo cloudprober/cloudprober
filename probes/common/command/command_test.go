@@ -320,9 +320,11 @@ func TestLineWriter(t *testing.T) {
 			"hel", "lo\nwor", "ld\r\n",
 			"split\r", "\n", // \r\n split across chunks
 			"\n",
-			"1234567890\n",             // exact maxSize
-			"12345678901\n",            // single-chunk oversized
-			"after1\n",                 // resumes normally
+			"1234567890\n",      // exact maxSize
+			"12345678901\n",     // single-chunk oversized
+			"after1\n",          // resumes normally
+			"123456", "78901\n", // buffered partial, oversized only once newline arrives
+			"after3\n",
 			"123456", "78901", "234\n", // multi-chunk oversized
 			"after2\ntrailing\r", // trailing unterminated line with \r
 		}
@@ -333,8 +335,8 @@ func TestLineWriter(t *testing.T) {
 		}
 		w.Flush()
 
-		assert.Equal(t, []string{"hello", "world", "split", "", "1234567890", "after1", "after2", "trailing"}, lines)
-		assert.Equal(t, 2, tooLongCount)
+		assert.Equal(t, []string{"hello", "world", "split", "", "1234567890", "after1", "after3", "after2", "trailing"}, lines)
+		assert.Equal(t, 3, tooLongCount)
 	})
 
 	t.Run("unterminated-oversized-at-eof", func(t *testing.T) {
@@ -357,16 +359,38 @@ func TestLineWriter(t *testing.T) {
 		assert.Empty(t, lines)
 		assert.Equal(t, 1, tooLongCount)
 	})
+
+	t.Run("flush-resets-dropping", func(t *testing.T) {
+		var lines []string
+		tooLongCount := 0
+		w := &lineWriter{
+			maxSize: 10,
+			fn: func(line []byte) {
+				lines = append(lines, string(line))
+			},
+			onTooLong: func() {
+				tooLongCount++
+			},
+		}
+
+		w.Write([]byte("abc"))
+		w.Flush()
+		// A dropped unterminated oversized line must not swallow the
+		// next line written after Flush.
+		w.Write([]byte("12345678901"))
+		w.Flush()
+		w.Write([]byte("hello\n"))
+		w.Flush()
+
+		assert.Equal(t, []string{"abc", "hello"}, lines)
+		assert.Equal(t, 1, tooLongCount)
+	})
 }
 
 func TestStreamingOrphanedGrandchild(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell test")
 	}
-
-	origDelay := streamingWaitDelay
-	streamingWaitDelay = 100 * time.Millisecond
-	t.Cleanup(func() { streamingWaitDelay = origDelay })
 
 	tests := []struct {
 		name    string
@@ -391,6 +415,7 @@ func TestStreamingOrphanedGrandchild(t *testing.T) {
 			p := &Command{
 				CmdLine:              []string{"sh", "-c", tt.script},
 				ChildProcessWaitTime: 100 * time.Millisecond,
+				streamingWaitDelay:   100 * time.Millisecond,
 				ProcessStreamingOutput: func(line []byte) {
 					lines = append(lines, string(line))
 				},

@@ -34,19 +34,18 @@ import (
 )
 
 const (
-	maxScannerTokenSize = 256 * 1024
+	maxLineSize = 256 * 1024
+	// defaultStreamingWaitDelay bounds how long cmd.Wait waits for
+	// stdout/stderr pipes to reach EOF after the child process exits
+	// (for example, if an orphaned grandchild inherited the pipes).
+	defaultStreamingWaitDelay = 1 * time.Second
 )
 
-// streamingWaitDelay bounds how long cmd.Wait waits for stdout/stderr pipes to
-// reach EOF after the child process exits (for example, if an orphaned
-// grandchild inherited the pipes).
-var streamingWaitDelay = 1 * time.Second
-
 // lineWriter is an io.Writer that splits written bytes on '\n' (stripping an
-// optional trailing '\r', matching bufio.ScanLines) and invokes fn for each
-// line. Lines longer than maxSize bytes are dropped and reported via onTooLong
-// without returning an error from Write, so os/exec continues draining the pipe
-// and preserves the child's exit status.
+// optional trailing '\r') and invokes fn for each line. Lines longer than
+// maxSize bytes are dropped and reported via onTooLong without returning an
+// error from Write, so os/exec continues draining the pipe and preserves the
+// child's exit status. Lines of exactly maxSize bytes are accepted.
 type lineWriter struct {
 	buf       []byte
 	maxSize   int
@@ -107,9 +106,11 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Flush emits any trailing buffered data that did not end with '\n'.
+// Flush emits any trailing buffered data that did not end with '\n' and
+// resets the writer for reuse (e.g. clearing a dropping oversized line).
 // Must be called after cmd.Wait has returned and joined its copying goroutines.
 func (w *lineWriter) Flush() {
+	w.dropping = false
 	if len(w.buf) > 0 {
 		line := w.buf
 		if line[len(line)-1] == '\r' {
@@ -128,9 +129,8 @@ type Command struct {
 	// ProcessStderr, if set, is called for each stderr line (in addition to
 	// the usual logging). It lets callers inspect stderr while streaming, e.g.
 	// to classify known failure signatures. Only used in streaming mode. The
-	// passed slice's backing array is reused on the next scan (same as
-	// ProcessStreamingOutput / bufio.Scanner), so callers must not retain it
-	// without copying.
+	// passed slice's backing array is reused on the next line (same as
+	// ProcessStreamingOutput), so callers must not retain it without copying.
 	ProcessStderr func([]byte)
 
 	// StderrLogLevel, if set, decides the log level for each stderr line, and
@@ -145,6 +145,10 @@ type Command struct {
 	// before giving up. This is to avoid unbounded number of goroutines in case
 	// child processes misbehave.
 	ChildProcessWaitTime time.Duration
+
+	// streamingWaitDelay overrides defaultStreamingWaitDelay for cmd.WaitDelay
+	// in streaming mode. Zero means use the default.
+	streamingWaitDelay time.Duration
 }
 
 // setupStreaming wires up stdout/stderr streaming for cmd using line-splitting
@@ -153,9 +157,17 @@ type Command struct {
 // orphaned grandchild keeps a pipe open after the child exits. The returned
 // flush function delivers any trailing unterminated line and must be called
 // after runCommand returns.
+//
+// Note: WaitDelay only bounds waiting for pipe reads after the child
+// exits. It does not unblock a blocked fn: cmd.Wait waits for os/exec's
+// copying goroutines, so Execute blocks until ProcessStreamingOutput /
+// ProcessStderr returns. When the delay expires, os/exec closes the parent
+// pipe ends (unblocking a Read on an orphan-held pipe); data still unread
+// in the pipe at that point is dropped and Wait returns ErrWaitDelay, which
+// Execute swallows with a warning.
 func (c *Command) setupStreaming(cmd *exec.Cmd, l *logger.Logger) func() {
 	stdoutW := &lineWriter{
-		maxSize: maxScannerTokenSize,
+		maxSize: maxLineSize,
 		fn:      c.ProcessStreamingOutput,
 		onTooLong: func() {
 			l.Errorf("Error reading from stdout: %v", bufio.ErrTooLong)
@@ -163,7 +175,7 @@ func (c *Command) setupStreaming(cmd *exec.Cmd, l *logger.Logger) func() {
 	}
 
 	stderrW := &lineWriter{
-		maxSize: maxScannerTokenSize,
+		maxSize: maxLineSize,
 		fn: func(line []byte) {
 			if c.RawStderrOutput {
 				fmt.Fprintln(logger.Stderr(), string(line))
@@ -181,7 +193,10 @@ func (c *Command) setupStreaming(cmd *exec.Cmd, l *logger.Logger) func() {
 
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW
-	cmd.WaitDelay = streamingWaitDelay
+	cmd.WaitDelay = c.streamingWaitDelay
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = defaultStreamingWaitDelay
+	}
 
 	return func() {
 		stdoutW.Flush()
