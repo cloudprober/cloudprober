@@ -68,6 +68,10 @@ type resolverImpl struct {
 	resolveTimeout time.Duration
 	l              *logger.Logger
 
+	// rules are consulted before the backend lookup. See Resolve.
+	rules   []Rule
+	rulesMu sync.RWMutex
+
 	// Backend server and networkl; these variables are used only for testing.
 	backendServer  string
 	backendNetwork string
@@ -119,8 +123,39 @@ func (r *resolverImpl) resolveWithMaxAge(name string, ipVer int, maxAge time.Dur
 
 // Resolve returns IP address for a name.
 // Issues an update call for the cache record if it's older than defaultMaxAge.
+// If name matches a resolve rule, the rule's address is returned instead: an
+// IP directly, or a hostname resolved through the normal path. That second
+// lookup does not consult the rules again.
 func (r *resolverImpl) Resolve(name string, ipVer int) (net.IP, error) {
+	if ip, matched, err := r.resolveRule(name, ipVer); matched {
+		return ip, err
+	}
 	return r.resolveWithMaxAge(name, ipVer, r.ttl, nil)
+}
+
+func (r *resolverImpl) resolveRule(name string, ipVer int) (net.IP, bool, error) {
+	r.rulesMu.RLock()
+	rules := r.rules
+	r.rulesMu.RUnlock()
+
+	n := strings.TrimSuffix(strings.ToLower(name), ".")
+	for _, rule := range rules {
+		if !rule.matches(n) {
+			continue
+		}
+		if ip := net.ParseIP(rule.Address); ip != nil {
+			if ipVer == int(IP4) && ip.To4() == nil {
+				return nil, true, fmt.Errorf("resolve rule for %s has address %s, which is not IPv4", name, ip)
+			}
+			if ipVer == int(IP6) && ip.To4() != nil {
+				return nil, true, fmt.Errorf("resolve rule for %s has address %s, which is not IPv6", name, ip)
+			}
+			return ip, true, nil
+		}
+		ip, err := r.resolveWithMaxAge(rule.Address, ipVer, r.ttl, nil)
+		return ip, true, err
+	}
+	return nil, false, nil
 }
 
 func ParseOverrideAddress(dnsResolverOverride string) (string, string, error) {
@@ -251,6 +286,19 @@ func WithDNSServer(serverNetworkOverride, serverAddressOverride string) Option {
 			}
 			return nil, fmt.Errorf("no IPs found for %s", host)
 		}
+	}
+}
+
+// WithRules installs resolve rules. Later options do not replace them. The
+// rules are copied, and a longer domain wins over a shorter one.
+func WithRules(rules []Rule) Option {
+	return func(r *resolverImpl) {
+		prepared, err := prepareRules(rules)
+		if err != nil {
+			r.l.Warningf("ignoring invalid resolve rules: %v", err)
+			return
+		}
+		r.setRules(prepared)
 	}
 }
 

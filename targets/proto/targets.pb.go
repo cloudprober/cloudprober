@@ -827,8 +827,14 @@ type GlobalTargetsOptions struct {
 	// Lame duck options. If provided, targets module checks for the lame duck
 	// targets and removes them from the targets list.
 	LameDuckOptions *proto5.Options `protobuf:"bytes,2,opt,name=lame_duck_options,json=lameDuckOptions" json:"lame_duck_options,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Rules applied by the shared DNS resolver before the backend lookup. A name
+	// that matches a rule resolves to the rule's address instead of the name
+	// itself. The address is a hostname (resolved normally, with no rule applied
+	// to that lookup) or an IP. When more than one rule matches, the rule with
+	// the longer domain wins.
+	ResolveRules  []*ResolveRule `protobuf:"bytes,5,rep,name=resolve_rules,json=resolveRules" json:"resolve_rules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GlobalTargetsOptions) Reset() {
@@ -890,6 +896,84 @@ func (x *GlobalTargetsOptions) GetLameDuckOptions() *proto5.Options {
 	return nil
 }
 
+func (x *GlobalTargetsOptions) GetResolveRules() []*ResolveRule {
+	if x != nil {
+		return x.ResolveRules
+	}
+	return nil
+}
+
+// ResolveRule maps a domain to the address it should resolve to.
+type ResolveRule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Domain to match, without a trailing dot. Compared case-insensitively.
+	Domain *string `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
+	// When true (the default), the domain itself and any name under it match.
+	// When false, only the domain itself matches.
+	MatchSubdomains *bool `protobuf:"varint,2,opt,name=match_subdomains,json=matchSubdomains,def=1" json:"match_subdomains,omitempty"`
+	// Hostname or IP to resolve matching names to. A hostname is resolved
+	// through the normal resolver path.
+	Address       *string `protobuf:"bytes,3,opt,name=address" json:"address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+// Default values for ResolveRule fields.
+const (
+	Default_ResolveRule_MatchSubdomains = bool(true)
+)
+
+func (x *ResolveRule) Reset() {
+	*x = ResolveRule{}
+	mi := &file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveRule) ProtoMessage() {}
+
+func (x *ResolveRule) ProtoReflect() protoreflect.Message {
+	mi := &file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveRule.ProtoReflect.Descriptor instead.
+func (*ResolveRule) Descriptor() ([]byte, []int) {
+	return file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResolveRule) GetDomain() string {
+	if x != nil && x.Domain != nil {
+		return *x.Domain
+	}
+	return ""
+}
+
+func (x *ResolveRule) GetMatchSubdomains() bool {
+	if x != nil && x.MatchSubdomains != nil {
+		return *x.MatchSubdomains
+	}
+	return Default_ResolveRule_MatchSubdomains
+}
+
+func (x *ResolveRule) GetAddress() string {
+	if x != nil && x.Address != nil {
+		return *x.Address
+	}
+	return ""
+}
+
 var File_github_com_cloudprober_cloudprober_targets_proto_targets_proto protoreflect.FileDescriptor
 
 const file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDesc = "" +
@@ -948,12 +1032,17 @@ const file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDes
 	"\n" +
 	"dns_server\x18\x1f \x01(\tR\tdnsServer*\t\b\xc8\x01\x10\x80\x80\x80\x80\x02B\x06\n" +
 	"\x04type\"\x0e\n" +
-	"\fDummyTargets\"\xd9\x02\n" +
+	"\fDummyTargets\"\xa0\x03\n" +
 	"\x14GlobalTargetsOptions\x120\n" +
 	"\x12rds_server_address\x18\x03 \x01(\tB\x02\x18\x01R\x10rdsServerAddress\x12W\n" +
 	"\x12rds_server_options\x18\x04 \x01(\v2).cloudprober.rds.ClientConf.ServerOptionsR\x10rdsServerOptions\x12c\n" +
 	"\x1aglobal_gce_targets_options\x18\x01 \x01(\v2&.cloudprober.targets.gce.GlobalOptionsR\x17globalGceTargetsOptions\x12Q\n" +
-	"\x11lame_duck_options\x18\x02 \x01(\v2%.cloudprober.targets.lameduck.OptionsR\x0flameDuckOptionsB2Z0github.com/cloudprober/cloudprober/targets/proto"
+	"\x11lame_duck_options\x18\x02 \x01(\v2%.cloudprober.targets.lameduck.OptionsR\x0flameDuckOptions\x12E\n" +
+	"\rresolve_rules\x18\x05 \x03(\v2 .cloudprober.targets.ResolveRuleR\fresolveRules\"p\n" +
+	"\vResolveRule\x12\x16\n" +
+	"\x06domain\x18\x01 \x01(\tR\x06domain\x12/\n" +
+	"\x10match_subdomains\x18\x02 \x01(\b:\x04trueR\x0fmatchSubdomains\x12\x18\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddressB2Z0github.com/cloudprober/cloudprober/targets/proto"
 
 var (
 	file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDescOnce sync.Once
@@ -968,7 +1057,7 @@ func file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDesc
 }
 
 var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_goTypes = []any{
 	(K8STargets_AddressType)(0),            // 0: cloudprober.targets.K8sTargets.AddressType
 	(*RDSTargets)(nil),                     // 1: cloudprober.targets.RDSTargets
@@ -977,36 +1066,38 @@ var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_goTypes 
 	(*TargetsDef)(nil),                     // 4: cloudprober.targets.TargetsDef
 	(*DummyTargets)(nil),                   // 5: cloudprober.targets.DummyTargets
 	(*GlobalTargetsOptions)(nil),           // 6: cloudprober.targets.GlobalTargetsOptions
-	(*proto.ClientConf_ServerOptions)(nil), // 7: cloudprober.rds.ClientConf.ServerOptions
-	(*proto1.Filter)(nil),                  // 8: cloudprober.rds.Filter
-	(*proto1.IPConfig)(nil),                // 9: cloudprober.rds.IPConfig
-	(*proto3.TargetsConf)(nil),             // 10: cloudprober.targets.gce.TargetsConf
-	(*proto4.TargetsConf)(nil),             // 11: cloudprober.targets.file.TargetsConf
-	(*proto2.Endpoint)(nil),                // 12: cloudprober.targets.Endpoint
-	(*proto3.GlobalOptions)(nil),           // 13: cloudprober.targets.gce.GlobalOptions
-	(*proto5.Options)(nil),                 // 14: cloudprober.targets.lameduck.Options
+	(*ResolveRule)(nil),                    // 7: cloudprober.targets.ResolveRule
+	(*proto.ClientConf_ServerOptions)(nil), // 8: cloudprober.rds.ClientConf.ServerOptions
+	(*proto1.Filter)(nil),                  // 9: cloudprober.rds.Filter
+	(*proto1.IPConfig)(nil),                // 10: cloudprober.rds.IPConfig
+	(*proto3.TargetsConf)(nil),             // 11: cloudprober.targets.gce.TargetsConf
+	(*proto4.TargetsConf)(nil),             // 12: cloudprober.targets.file.TargetsConf
+	(*proto2.Endpoint)(nil),                // 13: cloudprober.targets.Endpoint
+	(*proto3.GlobalOptions)(nil),           // 14: cloudprober.targets.gce.GlobalOptions
+	(*proto5.Options)(nil),                 // 15: cloudprober.targets.lameduck.Options
 }
 var file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_depIdxs = []int32{
-	7,  // 0: cloudprober.targets.RDSTargets.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
-	8,  // 1: cloudprober.targets.RDSTargets.filter:type_name -> cloudprober.rds.Filter
-	9,  // 2: cloudprober.targets.RDSTargets.ip_config:type_name -> cloudprober.rds.IPConfig
+	8,  // 0: cloudprober.targets.RDSTargets.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
+	9,  // 1: cloudprober.targets.RDSTargets.filter:type_name -> cloudprober.rds.Filter
+	10, // 2: cloudprober.targets.RDSTargets.ip_config:type_name -> cloudprober.rds.IPConfig
 	0,  // 3: cloudprober.targets.K8sTargets.address_type:type_name -> cloudprober.targets.K8sTargets.AddressType
-	7,  // 4: cloudprober.targets.K8sTargets.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
-	10, // 5: cloudprober.targets.TargetsDef.gce_targets:type_name -> cloudprober.targets.gce.TargetsConf
+	8,  // 4: cloudprober.targets.K8sTargets.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
+	11, // 5: cloudprober.targets.TargetsDef.gce_targets:type_name -> cloudprober.targets.gce.TargetsConf
 	1,  // 6: cloudprober.targets.TargetsDef.rds_targets:type_name -> cloudprober.targets.RDSTargets
-	11, // 7: cloudprober.targets.TargetsDef.file_targets:type_name -> cloudprober.targets.file.TargetsConf
+	12, // 7: cloudprober.targets.TargetsDef.file_targets:type_name -> cloudprober.targets.file.TargetsConf
 	2,  // 8: cloudprober.targets.TargetsDef.k8s:type_name -> cloudprober.targets.K8sTargets
 	5,  // 9: cloudprober.targets.TargetsDef.dummy_targets:type_name -> cloudprober.targets.DummyTargets
-	12, // 10: cloudprober.targets.TargetsDef.endpoint:type_name -> cloudprober.targets.Endpoint
+	13, // 10: cloudprober.targets.TargetsDef.endpoint:type_name -> cloudprober.targets.Endpoint
 	3,  // 11: cloudprober.targets.TargetsDef.dns_options:type_name -> cloudprober.targets.DNSOptions
-	7,  // 12: cloudprober.targets.GlobalTargetsOptions.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
-	13, // 13: cloudprober.targets.GlobalTargetsOptions.global_gce_targets_options:type_name -> cloudprober.targets.gce.GlobalOptions
-	14, // 14: cloudprober.targets.GlobalTargetsOptions.lame_duck_options:type_name -> cloudprober.targets.lameduck.Options
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	8,  // 12: cloudprober.targets.GlobalTargetsOptions.rds_server_options:type_name -> cloudprober.rds.ClientConf.ServerOptions
+	14, // 13: cloudprober.targets.GlobalTargetsOptions.global_gce_targets_options:type_name -> cloudprober.targets.gce.GlobalOptions
+	15, // 14: cloudprober.targets.GlobalTargetsOptions.lame_duck_options:type_name -> cloudprober.targets.lameduck.Options
+	7,  // 15: cloudprober.targets.GlobalTargetsOptions.resolve_rules:type_name -> cloudprober.targets.ResolveRule
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_init() }
@@ -1036,7 +1127,7 @@ func file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_init() 
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDesc), len(file_github_com_cloudprober_cloudprober_targets_proto_targets_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

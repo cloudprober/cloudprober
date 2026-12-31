@@ -259,4 +259,25 @@ message GlobalTargetsOptions {
   // Lame duck options. If provided, targets module checks for the lame duck
   // targets and removes them from the targets list.
   optional lameduck.Options lame_duck_options = 2;
+
+  // Rules applied by the shared DNS resolver before the backend lookup. A name
+  // that matches a rule resolves to the rule's address instead of the name
+  // itself. The address is a hostname (resolved normally, with no rule applied
+  // to that lookup) or an IP. When more than one rule matches, the rule with
+  // the longer domain wins.
+  repeated ResolveRule resolve_rules = 5;
+}
+
+// ResolveRule maps a domain to the address it should resolve to.
+message ResolveRule {
+  // Domain to match, without a trailing dot. Compared case-insensitively.
+  optional string domain = 1;
+
+  // When true (the default), the domain itself and any name under it match.
+  // When false, only the domain itself matches.
+  optional bool match_subdomains = 2 [default = true];
+
+  // Hostname or IP to resolve matching names to. A hostname is resolved
+  // through the normal resolver path.
+  optional string address = 3;
 }

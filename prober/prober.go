@@ -372,6 +372,12 @@ func Init(ctx context.Context, cfg *configpb.ProberConfig, l *logger.Logger) (*P
 	// Initialize lameduck lister
 	globalTargetsOpts := pr.c.GetGlobalTargetsOptions()
 
+	// Install resolver rules before any target lister builds the shared
+	// resolver, so the first lookup already sees them.
+	if err := targets.SetGlobalResolveRules(globalTargetsOpts.GetResolveRules()); err != nil {
+		return nil, fmt.Errorf("prober.Init(): resolve rules: %v", err)
+	}
+
 	if globalTargetsOpts.GetLameDuckOptions() != nil {
 		ldLogger := logger.NewWithAttrs(slog.String("component", "lame-duck"))
 
