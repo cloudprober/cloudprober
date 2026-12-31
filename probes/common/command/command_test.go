@@ -218,7 +218,7 @@ func TestStreamingOutputLines(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	assert.NotEmpty(t, lines)
+	assert.Len(t, lines, 10000)
 	for i, line := range lines {
 		if want := fmt.Sprintf("line %d", i); line != want {
 			t.Fatalf("line %d: got %q, want %q", i, line, want)
@@ -296,6 +296,145 @@ func TestLogStderr(t *testing.T) {
 			}
 			assert.Contains(t, buf.String(), "level="+tt.wantLevel+" ")
 			assert.Contains(t, buf.String(), fmt.Sprintf("process_stderr=%q", tt.wantLine))
+		})
+	}
+}
+
+func TestLineWriter(t *testing.T) {
+	t.Run("chunks-and-oversized", func(t *testing.T) {
+		var lines []string
+		tooLongCount := 0
+		w := &lineWriter{
+			maxSize: 10,
+			fn: func(line []byte) {
+				// Append to line to ensure capped capacity doesn't clobber unread bytes.
+				_ = append(line, '!')
+				lines = append(lines, string(line))
+			},
+			onTooLong: func() {
+				tooLongCount++
+			},
+		}
+
+		chunks := []string{
+			"hel", "lo\nwor", "ld\r\n",
+			"split\r", "\n", // \r\n split across chunks
+			"\n",
+			"1234567890\n",      // exact maxSize
+			"12345678901\n",     // single-chunk oversized
+			"after1\n",          // resumes normally
+			"123456", "78901\n", // buffered partial, oversized only once newline arrives
+			"after3\n",
+			"123456", "78901", "234\n", // multi-chunk oversized
+			"after2\ntrailing\r", // trailing unterminated line with \r
+		}
+		for _, c := range chunks {
+			n, err := w.Write([]byte(c))
+			assert.NoError(t, err)
+			assert.Equal(t, len(c), n)
+		}
+		w.Flush()
+
+		assert.Equal(t, []string{"hello", "world", "split", "", "1234567890", "after1", "after3", "after2", "trailing"}, lines)
+		assert.Equal(t, 3, tooLongCount)
+	})
+
+	t.Run("unterminated-oversized-at-eof", func(t *testing.T) {
+		var lines []string
+		tooLongCount := 0
+		w := &lineWriter{
+			maxSize: 10,
+			fn: func(line []byte) {
+				lines = append(lines, string(line))
+			},
+			onTooLong: func() {
+				tooLongCount++
+			},
+		}
+
+		_, err := w.Write([]byte("12345678901"))
+		assert.NoError(t, err)
+		w.Flush()
+
+		assert.Empty(t, lines)
+		assert.Equal(t, 1, tooLongCount)
+	})
+
+	t.Run("flush-resets-dropping", func(t *testing.T) {
+		var lines []string
+		tooLongCount := 0
+		w := &lineWriter{
+			maxSize: 10,
+			fn: func(line []byte) {
+				lines = append(lines, string(line))
+			},
+			onTooLong: func() {
+				tooLongCount++
+			},
+		}
+
+		w.Write([]byte("abc"))
+		w.Flush()
+		// A dropped unterminated oversized line must not swallow the
+		// next line written after Flush.
+		w.Write([]byte("12345678901"))
+		w.Flush()
+		w.Write([]byte("hello\n"))
+		w.Flush()
+
+		assert.Equal(t, []string{"abc", "hello"}, lines)
+		assert.Equal(t, 1, tooLongCount)
+	})
+}
+
+func TestStreamingOrphanedGrandchild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell test")
+	}
+
+	tests := []struct {
+		name    string
+		script  string
+		wantErr bool
+	}{
+		{
+			name:    "exit-zero",
+			script:  "echo hello; (sleep 2 &)",
+			wantErr: false,
+		},
+		{
+			name:    "exit-nonzero",
+			script:  "echo hello; (sleep 2 &); exit 1",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var lines []string
+			p := &Command{
+				CmdLine:              []string{"sh", "-c", tt.script},
+				ChildProcessWaitTime: 100 * time.Millisecond,
+				streamingWaitDelay:   100 * time.Millisecond,
+				ProcessStreamingOutput: func(line []byte) {
+					lines = append(lines, string(line))
+				},
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			start := time.Now()
+			_, err := p.Execute(ctx, nil)
+			elapsed := time.Since(start)
+
+			if tt.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Less(t, elapsed, time.Second, "Execute should not wait for orphaned grandchild past streamingWaitDelay")
+			assert.Equal(t, []string{"hello"}, lines)
 		})
 	}
 }

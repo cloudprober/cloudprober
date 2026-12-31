@@ -25,30 +25,100 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
-	"sync"
 	"time"
 
 	"github.com/cloudprober/cloudprober/logger"
 )
 
 const (
-	maxScannerTokenSize = 256 * 1024
+	maxLineSize = 256 * 1024
+	// defaultStreamingWaitDelay bounds how long cmd.Wait waits for
+	// stdout/stderr pipes to reach EOF after the child process exits
+	// (for example, if an orphaned grandchild inherited the pipes).
+	defaultStreamingWaitDelay = 1 * time.Second
 )
 
-func isPipeOrFileClosedError(err error) bool {
-	if err == io.ErrClosedPipe {
-		return true
-	}
-	if pe, ok := err.(*os.PathError); ok {
-		if pe.Err == os.ErrClosed {
-			return true
+// lineWriter is an io.Writer that splits written bytes on '\n' (stripping an
+// optional trailing '\r') and invokes fn for each line. Lines longer than
+// maxSize bytes are dropped and reported via onTooLong without returning an
+// error from Write, so os/exec continues draining the pipe and preserves the
+// child's exit status. Lines of exactly maxSize bytes are accepted.
+type lineWriter struct {
+	buf       []byte
+	maxSize   int
+	dropping  bool
+	fn        func([]byte)
+	onTooLong func()
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		if w.dropping {
+			if i < 0 {
+				break
+			}
+			w.dropping = false
+			p = p[i+1:]
+			continue
 		}
+
+		if i < 0 {
+			if len(w.buf)+len(p) > w.maxSize {
+				w.buf = w.buf[:0]
+				w.dropping = true
+				if w.onTooLong != nil {
+					w.onTooLong()
+				}
+				break
+			}
+			w.buf = append(w.buf, p...)
+			break
+		}
+
+		if len(w.buf)+i > w.maxSize {
+			w.buf = w.buf[:0]
+			if w.onTooLong != nil {
+				w.onTooLong()
+			}
+			p = p[i+1:]
+			continue
+		}
+
+		var line []byte
+		if len(w.buf) > 0 {
+			w.buf = append(w.buf, p[:i]...)
+			line = w.buf
+			w.buf = w.buf[:0]
+		} else {
+			line = p[:i:i]
+		}
+		if len(line) > 0 && line[len(line)-1] == '\r' {
+			line = line[:len(line)-1]
+		}
+		w.fn(line)
+		p = p[i+1:]
 	}
-	return false
+	return n, nil
+}
+
+// Flush emits any trailing buffered data that did not end with '\n' and
+// resets the writer for reuse (e.g. clearing a dropping oversized line).
+// Must be called after cmd.Wait has returned and joined its copying goroutines.
+func (w *lineWriter) Flush() {
+	w.dropping = false
+	if len(w.buf) > 0 {
+		line := w.buf
+		if line[len(line)-1] == '\r' {
+			line = line[:len(line)-1]
+		}
+		w.fn(line)
+		w.buf = w.buf[:0]
+	}
 }
 
 type Command struct {
@@ -59,9 +129,8 @@ type Command struct {
 	// ProcessStderr, if set, is called for each stderr line (in addition to
 	// the usual logging). It lets callers inspect stderr while streaming, e.g.
 	// to classify known failure signatures. Only used in streaming mode. The
-	// passed slice's backing array is reused on the next scan (same as
-	// ProcessStreamingOutput / bufio.Scanner), so callers must not retain it
-	// without copying.
+	// passed slice's backing array is reused on the next line (same as
+	// ProcessStreamingOutput), so callers must not retain it without copying.
 	ProcessStderr func([]byte)
 
 	// StderrLogLevel, if set, decides the log level for each stderr line, and
@@ -76,71 +145,63 @@ type Command struct {
 	// before giving up. This is to avoid unbounded number of goroutines in case
 	// child processes misbehave.
 	ChildProcessWaitTime time.Duration
+
+	// streamingWaitDelay overrides defaultStreamingWaitDelay for cmd.WaitDelay
+	// in streaming mode. Zero means use the default.
+	streamingWaitDelay time.Duration
 }
 
-// setupStreaming wires up stdout/stderr streaming for cmd. It returns a wait
-// function that blocks until all stderr has been processed; callers must invoke
-// it after the process exits so that ProcessStderr is guaranteed to have seen
-// every line (e.g. to classify failure signatures). We only wait on stderr:
-// stderr processing is bounded (logging + a caller-supplied matcher), whereas
-// the stdout reader runs ProcessStreamingOutput, which for our probes writes to
-// a metrics channel and could block on back-pressure -- we don't want Execute's
-// return gated on that. The pipe reads themselves can't hang: cmd.Wait closes
-// the pipe read ends on process exit, unblocking the scanners. Stdout lines not
-// read by then are lost.
-func (c *Command) setupStreaming(cmd *exec.Cmd, l *logger.Logger) (func(), error) {
-	stdoutR, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	go func() {
-		defer stdoutR.Close()
-		scanner := bufio.NewScanner(stdoutR)
-
-		buf := make([]byte, 0, bufio.MaxScanTokenSize)
-		scanner.Buffer(buf, maxScannerTokenSize)
-
-		for scanner.Scan() {
-			c.ProcessStreamingOutput(scanner.Bytes())
-		}
-		if err := scanner.Err(); err != nil && !isPipeOrFileClosedError(err) {
-			l.Errorf("Error reading from stdout: %v", err)
-		}
-	}()
-
-	// Capture stderr
-	stderrR, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
+// setupStreaming wires up stdout/stderr streaming for cmd using line-splitting
+// io.Writers so os/exec owns the OS pipes and drains both to EOF before
+// cmd.Wait returns. It also sets cmd.WaitDelay to bound waiting when an
+// orphaned grandchild keeps a pipe open after the child exits. The returned
+// flush function delivers any trailing unterminated line and must be called
+// after runCommand returns.
+//
+// Note: WaitDelay only bounds waiting for pipe reads after the child
+// exits. It does not unblock a blocked fn: cmd.Wait waits for os/exec's
+// copying goroutines, so Execute blocks until ProcessStreamingOutput /
+// ProcessStderr returns. When the delay expires, os/exec closes the parent
+// pipe ends (unblocking a Read on an orphan-held pipe); data still unread
+// in the pipe at that point is dropped and Wait returns ErrWaitDelay, which
+// Execute swallows with a warning.
+func (c *Command) setupStreaming(cmd *exec.Cmd, l *logger.Logger) func() {
+	stdoutW := &lineWriter{
+		maxSize: maxLineSize,
+		fn:      c.ProcessStreamingOutput,
+		onTooLong: func() {
+			l.Errorf("Error reading from stdout: %v", bufio.ErrTooLong)
+		},
 	}
 
-	var wg sync.WaitGroup
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-		defer stderrR.Close()
-		scanner := bufio.NewScanner(stderrR)
-
-		buf := make([]byte, 0, bufio.MaxScanTokenSize)
-		scanner.Buffer(buf, maxScannerTokenSize)
-
-		for scanner.Scan() {
+	stderrW := &lineWriter{
+		maxSize: maxLineSize,
+		fn: func(line []byte) {
 			if c.RawStderrOutput {
-				fmt.Fprintln(logger.Stderr(), scanner.Text())
+				fmt.Fprintln(logger.Stderr(), string(line))
 			} else {
-				c.logStderr(l, scanner.Text())
+				c.logStderr(l, string(line))
 			}
 			if c.ProcessStderr != nil {
-				c.ProcessStderr(scanner.Bytes())
+				c.ProcessStderr(line)
 			}
-		}
-		if err := scanner.Err(); err != nil && !isPipeOrFileClosedError(err) {
-			l.ErrorAttrs(fmt.Sprintf("Error reading from stderr: %v", err), slog.String("process_path", c.CmdLine[0]))
-		}
-	}()
+		},
+		onTooLong: func() {
+			l.ErrorAttrs(fmt.Sprintf("Error reading from stderr: %v", bufio.ErrTooLong), slog.String("process_path", c.CmdLine[0]))
+		},
+	}
 
-	return wg.Wait, nil
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderrW
+	cmd.WaitDelay = c.streamingWaitDelay
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = defaultStreamingWaitDelay
+	}
+
+	return func() {
+		stdoutW.Flush()
+		stderrW.Flush()
+	}
 }
 
 func (c *Command) logStderr(l *logger.Logger, line string) {
@@ -176,21 +237,21 @@ func (c *Command) Execute(ctx context.Context, l *logger.Logger) (string, error)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
 
-	var waitStreaming func()
+	var flushStreaming func()
 	if c.ProcessStreamingOutput != nil {
-		w, err := c.setupStreaming(cmd, l)
-		if err != nil {
-			return "", fmt.Errorf("error setting up stdout/stderr streaming: %v", err)
-		}
-		waitStreaming = w
+		flushStreaming = c.setupStreaming(cmd, l)
 	} else {
 		cmd.Stdout, cmd.Stderr = &stdoutBuf, &stderrBuf
 	}
 
 	l.Debugf("Running command: %v", cmd)
 	err := runCommand(ctx, cmd, c.ChildProcessWaitTime)
-	if waitStreaming != nil {
-		waitStreaming()
+	if flushStreaming != nil {
+		if errors.Is(err, exec.ErrWaitDelay) {
+			l.Warningf("Command %v exited, but stdout/stderr pipes stayed open past %v; ignoring remaining output", c.CmdLine[0], cmd.WaitDelay)
+			err = nil
+		}
+		flushStreaming()
 	}
 
 	if err != nil {
