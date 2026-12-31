@@ -28,7 +28,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"sync"
 	"time"
 
 	"github.com/cloudprober/cloudprober/logger"
@@ -49,23 +48,14 @@ var streamingWaitDelay = 1 * time.Second
 // without returning an error from Write, so os/exec continues draining the pipe
 // and preserves the child's exit status.
 type lineWriter struct {
-	mu        sync.Mutex
 	buf       []byte
 	maxSize   int
 	dropping  bool
-	closed    bool
 	fn        func([]byte)
 	onTooLong func()
 }
 
 func (w *lineWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	if w.closed {
-		return len(p), nil
-	}
-
 	n := len(p)
 	for len(p) > 0 {
 		i := bytes.IndexByte(p, '\n')
@@ -106,7 +96,7 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 			line = w.buf
 			w.buf = w.buf[:0]
 		} else {
-			line = p[:i]
+			line = p[:i:i]
 		}
 		if len(line) > 0 && line[len(line)-1] == '\r' {
 			line = line[:len(line)-1]
@@ -117,16 +107,9 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Flush emits any trailing buffered data that did not end with '\n' and marks
-// the writer closed so late writes after WaitDelay are ignored. It uses TryLock
-// so it cannot block if a callback is still stuck after cmd.WaitDelay expired.
+// Flush emits any trailing buffered data that did not end with '\n'.
+// Must be called after cmd.Wait has returned and joined its copying goroutines.
 func (w *lineWriter) Flush() {
-	if !w.mu.TryLock() {
-		return
-	}
-	defer w.mu.Unlock()
-
-	w.closed = true
 	if len(w.buf) > 0 {
 		line := w.buf
 		if line[len(line)-1] == '\r' {
