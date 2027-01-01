@@ -51,13 +51,46 @@ import (
 var (
 	globalRes     dnsRes.Resolver
 	globalResOnce sync.Once
+
+	globalRules   []dnsRes.Rule
+	globalRulesMu sync.RWMutex
 )
 
 func globalResolver() dnsRes.Resolver {
 	globalResOnce.Do(func() {
-		globalRes = dnsRes.New()
+		// Hold the rules lock across construction so a concurrent
+		// SetGlobalResolveRules either lands before the copy or updates the
+		// resolver after it exists.
+		globalRulesMu.Lock()
+		defer globalRulesMu.Unlock()
+		globalRes = dnsRes.New(dnsRes.WithRules(append([]dnsRes.Rule(nil), globalRules...)))
 	})
 	return globalRes
+}
+
+// SetGlobalResolveRules installs rules on the shared resolver. Call it at
+// startup, before probes run. It is safe to call again later: the shared
+// resolver is updated in place. A per-probe resolver created for custom DNS
+// options copies the rules at creation time.
+func SetGlobalResolveRules(pbs []*targetspb.ResolveRule) error {
+	rules, err := dnsRes.RulesFromProto(pbs)
+	if err != nil {
+		return err
+	}
+	globalRulesMu.Lock()
+	globalRules = rules
+	res := globalRes
+	globalRulesMu.Unlock()
+	if res != nil {
+		return dnsRes.ApplyRules(res, rules)
+	}
+	return nil
+}
+
+func globalResolveRules() []dnsRes.Rule {
+	globalRulesMu.RLock()
+	defer globalRulesMu.RUnlock()
+	return append([]dnsRes.Rule(nil), globalRules...)
 }
 
 // Targets must have refreshed this much time after the lameduck for them to
@@ -354,6 +387,7 @@ func New(targetsDef *targetspb.TargetsDef, ldLister endpoint.Lister, globalOpts 
 		return nil, fmt.Errorf("targets.New(): error creating resolver: %v", err)
 	}
 	if len(opts) > 0 {
+		opts = append(opts, dnsRes.WithRules(globalResolveRules()))
 		t.resolver = dnsRes.New(append(opts, dnsRes.WithLogger(l))...)
 	}
 
