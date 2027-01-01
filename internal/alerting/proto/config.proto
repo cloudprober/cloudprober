@@ -102,6 +102,9 @@ message Slack {
 
     // The environment variable that is used to contain the slack webhook URL.
     string webhook_url_env_var = 2; // Default: SLACK_WEBHOOK_URL;
+
+    // Skip the Slack notification when an alert resolves.
+    bool disable_send_resolved = 3;
 }
 
 message Teams {
@@ -114,6 +117,9 @@ message Teams {
 
     // The environment variable that is used to contain the Teams webhook URL.
     string webhook_url_env_var = 2; // Default: TEAMS_WEBHOOK_URL;
+
+    // Skip the Teams notification when an alert resolves.
+    bool disable_send_resolved = 3;
 }
 
 message NotifyConfig {
